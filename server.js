@@ -256,7 +256,7 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
       return res.status(503).json({ error: "Delivery pricing is not configured for this area yet." });
     }
     const deliveryFee = Number(deliveryResult.rows[0].fee_bdt);
-    let couponId = null, discount = 0;
+    let couponId = null, discount = 0, couponDiscount = 0;
     if (couponCode) {
       const couponResult = await client.query("SELECT * FROM coupons WHERE code=$1 AND is_active=TRUE FOR UPDATE", [couponCode]);
       if (!couponResult.rowCount) {
@@ -285,6 +285,7 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
         await client.query("ROLLBACK");
         return res.status(400).json({ error: "This coupon does not apply to the current order." });
       }
+      couponDiscount = discount;
       couponId = Number(coupon.id);
     }
     const bundleRows=await client.query("SELECT b.id,b.discount_bdt,COALESCE(json_agg(json_build_object('product_id',bi.product_id,'quantity',bi.quantity)),'[]'::json) AS items FROM product_bundles b JOIN product_bundle_items bi ON bi.bundle_id=b.id WHERE b.is_published=TRUE GROUP BY b.id");
@@ -310,7 +311,7 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
     );
     if (couponId) {
       await client.query("UPDATE coupons SET uses_count=uses_count+1,updated_at=NOW() WHERE id=$1", [couponId]);
-      await client.query("INSERT INTO coupon_redemptions(coupon_id,order_id,customer_phone,discount_bdt) VALUES($1,(SELECT id FROM orders WHERE order_number=$2),$3,$4)", [couponId, orderNumber, phone, discount]);
+      await client.query("INSERT INTO coupon_redemptions(coupon_id,order_id,customer_phone,discount_bdt) VALUES($1,(SELECT id FROM orders WHERE order_number=$2),$3,$4)", [couponId, orderNumber, phone, couponDiscount]);
     }
     await client.query("INSERT INTO order_status_events (order_id,from_status,to_status,actor_type) VALUES ((SELECT id FROM orders WHERE order_number=$1),NULL,'pending_review','system')",[orderNumber]);
 
