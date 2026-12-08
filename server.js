@@ -1117,4 +1117,4 @@ if (require.main === module) {
   process.on("SIGINT", () => shutdown("SIGINT"));
 }
 
-module.exports = { app, normalizeBdPhone };
+module.exports = { app, normalizeBdPhone, normalizeZone, safeText, validateCoupon, validateProductInput };
