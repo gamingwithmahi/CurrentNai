@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check scripts/migrate.js && node --check test/core.test.js",
+    "check": "node --check server.js && node --check public/app.js && node --check public/admin.js && node --check scripts/migrate.js && node --check test/core.test.js",
     "migrate": "node scripts/migrate.js",
     "test": "node --test"
   },
