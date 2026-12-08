@@ -9,7 +9,7 @@ This file tracks the three supplied blueprint images. A feature is only called c
 - Product catalogue and stock management in the admin workspace.
 - Phone-based COD order intake, order idempotency, stock reservation, status audit trail and order lookup.
 - Delivery zones, coupons and promotion popups.
-- Secure admin username/password session and phone image upload proxied through the authenticated server to Neon Object Storage (requires valid storage credentials).
+- Secure admin username/password session and phone image upload proxied through the authenticated server to Neon Object Storage; scoped storage credentials and bucket are configured, but a real upload still needs an end-to-end test.
 - Product fields now support descriptions, specification JSON, variants, warranty months, video URL and 3D model URL; product detail pages can embed MP4 previews and interactive GLB/GLTF 3D/AR models, and a shoppable product-video gallery lists supplied clips.
 - Curated product bundles with admin creation and server-side bundle discount calculation when all required items are in the order.
 - Product-specific price alert requests with explicit SMS/email channel consent and an admin queue; automatic delivery is not active.
@@ -45,17 +45,17 @@ This file tracks the three supplied blueprint images. A feature is only called c
 - Refund execution, courier pickup booking and automatic return/refund processing.
 - Live courier GPS map, courier status webhooks and live tracking integrations.
 - Automated SMS, WhatsApp and email price-drop notifications.
-- Interactive 3D product viewer and supported-device AR preview are integrated using model-viewer; each product still needs a valid HTTPS GLB/GLTF asset and cross-origin access enabled by its asset host.
+- Interactive 3D product viewer and supported-device AR preview are deployed using model-viewer; no store-owned GLB/GLTF product asset has yet been supplied for a live product test.
 - Shoppable product video gallery is implemented for store-supplied MP4/external video URLs; social reels, customer-uploaded media and a moderated UGC gallery still need content assets and moderation workflows.
 - AI concierge and image-based product discovery code is present, but it is not operational until a Gemini API key is configured and an end-to-end live catalogue test passes. The separate rule-based finder is deterministic filtering, not AI.
 - EMI/0% instalment partnerships require confirmed banks, terms, fees and eligibility rules.
 - IMEI authenticity checks require an authoritative manufacturer/distributor registry; the current warranty lookup only checks records manually entered by the store.
 - Production Cloudflare/DNS, analytics IDs and SEO verification need owner domain/provider settings.
-- Customer account/loyalty features require a secure identity verification channel and privacy/retention policy.
+- Customer account email OTP is integrated. Order history, after-sales requests and reward earning require staff verification of the account phone against a real order; privacy and data-retention policy still needs owner approval.
 
 ## Production launch gate
 
 - Keep `CHECKOUT_ENABLED=false` until the Render service authenticates to Neon, actual delivery charges are entered, real product catalogue/stock is verified and a complete COD test order passes.
-- The production Neon schema currently contains migrations 001 through 014. Migrations 004–006 were applied in one transaction after testing on a separate Neon branch; migration 007 adds gift-wrap request fields.
+- The production Neon schema currently contains migrations 001 through 014. Store-management, gift-wrap, customer identity, RLS, loyalty, customer API and after-sales migrations were applied and tested on a separate Neon branch.
 - The latest observed Render database connection error was PostgreSQL `28P01` (invalid password). Do not claim production database-backed forms, admin lists or checkout are live until the connection succeeds and health reports `database: connected`.
 - Do not claim payment gateway, automated refunds, courier GPS, SMS/WhatsApp automation or AI features are active until their providers and credentials are configured and end-to-end tested.
