@@ -91,3 +91,5 @@
 .privacy-consent-actions button{flex:1 1 130px;min-height:42px}
 .privacy-footnote{display:block;color:#8494aa;line-height:1.5;margin-top:14px}
 @media(max-width:520px){.privacy-consent{padding:10px;align-items:end}.privacy-consent-card{padding:20px 17px;border-radius:18px 18px 12px 12px;max-height:90vh}.privacy-consent-card h2{font-size:21px}.privacy-consent-actions{display:grid;grid-template-columns:1fr 1fr}.privacy-consent-actions #privacyAccept{grid-column:1/-1}.privacy-settings-open{left:10px;bottom:10px}}
+
+.checkout-estimate{border:1px solid #3b4658;background:#0b1422;border-radius:8px;padding:14px 16px;display:grid;gap:10px}.checkout-estimate h3{font:800 13px Manrope;margin:0;color:#e8d7ad}.checkout-estimate>div{display:flex;justify-content:space-between;gap:12px;color:#b8c3d1;font-size:12px}.checkout-estimate strong{color:#f4f5f7;font-variant-numeric:tabular-nums}.checkout-estimate .estimate-total{border-top:1px solid #35445a;padding-top:10px;color:#fff;font-weight:800}.checkout-estimate .estimate-total strong{color:#e8d7ad;font-size:17px}.checkout-estimate small{font-size:10px;line-height:1.5;color:#91a0b3}
