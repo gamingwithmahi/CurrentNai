@@ -255,7 +255,7 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
       : 0;
     const total = subtotal + deliveryFee;
     const orderNumber = "CN-" + new Date().toISOString().slice(0, 10).replace(/-/g, "") +
-      "-" + crypto.randomBytes(3).toString("hex").toUpperCase();
+      "-" + crypto.randomBytes(6).toString("hex").toUpperCase();
 
     const inserted = await client.query(
       `INSERT INTO orders
@@ -325,7 +325,7 @@ app.post("/api/orders/track", orderLimiter, async (req, res, next) => {
   if (!pool) return res.status(503).json({ error: "Tracking is temporarily unavailable." });
   const orderNumber = safeText(req.body && req.body.orderNumber, 40).toUpperCase();
   const phone = normalizeBdPhone(req.body && req.body.phone);
-  if (!/^CN-\d{8}-[A-F0-9]{6}$/.test(orderNumber) || !phone) {
+  if (!/^CN-\d{8}-[A-F0-9]{12}$/.test(orderNumber) || !phone) {
     return res.status(400).json({ error: "Enter a valid order reference and phone number." });
   }
   try {
@@ -391,7 +391,7 @@ app.patch("/api/admin/orders/:orderNumber/status", adminLimiter, requireAdmin, a
     delivered: [],
     cancelled: []
   };
-  if (!/^CN-\d{8}-[A-F0-9]{6}$/.test(orderNumber) || !Object.hasOwn(transitions, nextStatus)) {
+  if (!/^CN-\d{8}-[A-F0-9]{12}$/.test(orderNumber) || !Object.hasOwn(transitions, nextStatus)) {
     return res.status(400).json({ error: "Invalid order status update." });
   }
   const client = await pool.connect();
