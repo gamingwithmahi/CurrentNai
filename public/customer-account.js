@@ -38,6 +38,15 @@ export function initCustomerAccount(auth) {
       box.innerHTML=rows.length?rows.map(o=>'<article class="customer-order-card"><b>'+esc(o.order_number)+'</b><span>'+esc(String(o.status).replaceAll("_"," "))+' · '+new Date(o.created_at).toLocaleDateString()+'</span><strong>৳ '+Number(o.total_bdt).toLocaleString("en-BD")+'</strong><small>'+((Array.isArray(o.items)?o.items:[]).map(i=>esc(i.product_name)+' × '+Number(i.quantity)).join(', '))+'</small>'+(o.courier_tracking_url&&/^https:\/\//i.test(o.courier_tracking_url)?'<a href="'+esc(o.courier_tracking_url)+'" target="_blank" rel="noopener">Courier tracking ↗</a>':"")+'</article>').join(""):'<p class="demo-note">No orders are linked to this verified phone yet.</p>';
     } catch(e) { box.textContent=e.message; }
   }
+  async function loadAfterSales(profile,user) {
+    const form=$("customerAfterSalesForm"),box=$("customerAfterSalesList");
+    if(!profile.phone_verified_at){form.hidden=true;box.textContent="Verify your purchase phone with CurrentNai support to open return, refund, exchange and warranty requests.";return;}
+    form.hidden=false;
+    try{
+      const rows=await api("/support_requests?select=id,request_type,order_number,subject,message,status,created_at&order=created_at.desc&limit=30");
+      box.innerHTML=rows.length?rows.map(r=>'<article class="customer-order-card"><b>'+esc(r.request_type.toUpperCase())+' · '+esc(r.subject)+'</b><span>'+esc(r.order_number||"No order reference")+' · '+new Date(r.created_at).toLocaleDateString()+'</span><strong>'+esc(String(r.status).replaceAll("_"," "))+'</strong><small>'+esc(r.message)+'</small></article>').join(""):'<p class="demo-note">No after-sales requests yet.</p>';
+    }catch(e){box.textContent=e.message;}
+  }
   async function loadLoyalty(user) {
     try {
       const [accounts,entries]=await Promise.all([api("/loyalty_accounts?select=points_balance&user_id=eq."+encodeURIComponent(user.id)+"&limit=1"),api("/loyalty_ledger?select=points_delta,reason,created_at&user_id=eq."+encodeURIComponent(user.id)+"&order=created_at.desc&limit=20")]);
@@ -51,7 +60,7 @@ export function initCustomerAccount(auth) {
       const p=await getProfile(user),f=$("customerProfileForm");
       f.elements.full_name.value=p.full_name||user.name||"";f.elements.email.value=user.email||p.email||"";f.elements.phone.value=p.phone||"";f.elements.phone.disabled=Boolean(p.phone_verified_at);
       $("customerPhoneStatus").textContent=p.phone_verified_at?"Phone verified by CurrentNai support.":"Phone not verified. Order history is hidden until support verifies this number.";
-      await Promise.all([loadAddresses(user),loadOrders(p),loadLoyalty(user)]);message("");
+      await Promise.all([loadAddresses(user),loadOrders(p),loadAfterSales(p,user),loadLoyalty(user)]);message("");
     } catch(e){message(e.message);}
   }
   async function restore() {
@@ -99,6 +108,13 @@ export function initCustomerAccount(auth) {
   $("resendCustomerOtp").addEventListener("click",async()=>{try{const r=await auth.emailOtp.sendVerificationOtp({email:pending.email,type:"email-verification"});if(r.error)throw new Error(r.error.message);message("A new verification code has been sent.");}catch(e){message(e.message);}});
   $("customerSignOut").addEventListener("click",async()=>{try{await auth.signOut();activeUser=null;pending={email:"",password:"",phone:"",name:""};showAuth("signin");message("Signed out.");}catch(e){message(e.message);}});
   $("customerProfileForm").addEventListener("submit",async e=>{e.preventDefault();if(!activeUser)return;const d=new FormData(e.currentTarget);try{await api("/customer_profiles?user_id=eq."+encodeURIComponent(activeUser.id),{method:"PATCH",headers:{Prefer:"return=representation"},body:{full_name:String(d.get("full_name")||"").trim(),phone:String(d.get("phone")||"").trim()}});message("Profile saved. Phone verification is still required for order history.");await loadDashboard(activeUser);}catch(err){message(err.message);}});
+  $("customerAfterSalesForm").addEventListener("submit",async e=>{
+    e.preventDefault();if(!activeUser)return;const d=new FormData(e.currentTarget);
+    try{
+      await api("/support_requests",{method:"POST",headers:{Prefer:"return=representation"},body:{user_id:activeUser.id,request_type:String(d.get("request_type")),order_number:String(d.get("order_number")||"").trim(),product_name:String(d.get("product_name")||"").trim(),serial_number:String(d.get("serial_number")||"").trim(),subject:String(d.get("subject")||"").trim(),message:String(d.get("message")||"").trim()}});
+      e.currentTarget.reset();await loadAfterSales(await getProfile(activeUser),activeUser);message("Your after-sales request has been submitted for review.");
+    }catch(err){message(err.message);}
+  });
   $("customerAddressForm").addEventListener("submit",async e=>{e.preventDefault();if(!activeUser)return;const d=new FormData(e.currentTarget),isDefault=d.get("is_default")==="on";try{if(isDefault)await api("/customer_addresses?user_id=eq."+encodeURIComponent(activeUser.id)+"&is_default=eq.true",{method:"PATCH",body:{is_default:false}});await api("/customer_addresses",{method:"POST",headers:{Prefer:"return=representation"},body:{user_id:activeUser.id,label:String(d.get("label")||"Home").trim(),recipient_name:String(d.get("recipient_name")||"").trim(),phone:String(d.get("phone")||"").trim(),district:String(d.get("district")||"").trim(),address:String(d.get("address")||"").trim(),postal_code:String(d.get("postal_code")||"").trim(),is_default:isDefault}});e.currentTarget.reset();e.currentTarget.elements.label.value="Home";await loadAddresses(activeUser);message("Address saved.");}catch(err){message(err.message);}});
   $("customerAddressesList").addEventListener("click",async e=>{const b=e.target.closest("[data-delete-address]");if(!b||!activeUser)return;try{await api("/customer_addresses?id=eq."+encodeURIComponent(b.dataset.deleteAddress)+"&user_id=eq."+encodeURIComponent(activeUser.id),{method:"DELETE"});await loadAddresses(activeUser);}catch(err){message(err.message);}});
   $("accountOpen")?.addEventListener("click",restore);
