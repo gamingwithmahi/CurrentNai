@@ -598,9 +598,9 @@ app.get("/api/admin/loyalty-settings",adminLimiter,requireAdmin,async(req,res,ne
 });
 app.patch("/api/admin/loyalty-settings",adminLimiter,requireAdmin,async(req,res,next)=>{
   if(!pool)return res.status(503).json({error:"Database is unavailable."});
-  const b=req.body||{},rate=Number(b.points_per_100_bdt),minimum=Number(b.minimum_redemption_points),value=Number(b.redemption_value_bdt);
-  if(!Number.isInteger(rate)||rate<0||rate>100||!Number.isInteger(minimum)||minimum<0||minimum>1000000||!Number.isInteger(value)||value<0||value>1000000)return res.status(400).json({error:"Enter valid reward rules. Points earning is disabled when the rate is zero."});
-  try{const r=await pool.query("UPDATE loyalty_settings SET points_per_100_bdt=$1,minimum_redemption_points=$2,redemption_value_bdt=$3,updated_at=NOW() WHERE id=1 RETURNING points_per_100_bdt,minimum_redemption_points,redemption_value_bdt",[rate,minimum,value]);return res.json({settings:r.rows[0]});}catch(error){return next(error);}
+  const rate=Number(req.body&&req.body.points_per_100_bdt);
+  if(!Number.isInteger(rate)||rate<0||rate>100)return res.status(400).json({error:"Enter a valid earning rate from 0 to 100. Zero disables points."});
+  try{const r=await pool.query("UPDATE loyalty_settings SET points_per_100_bdt=$1,updated_at=NOW() WHERE id=1 RETURNING points_per_100_bdt,minimum_redemption_points,redemption_value_bdt",[rate]);return res.json({settings:r.rows[0],message:"Points redemption is not enabled yet."});}catch(error){return next(error);}
 });
 app.get("/api/admin/bundles",adminLimiter,requireAdmin,async(req,res,next)=>{
   if(!pool)return res.status(503).json({error:"Database is unavailable."});
