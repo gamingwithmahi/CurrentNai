@@ -54,7 +54,7 @@ ALTER TABLE loyalty_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE loyalty_ledger ENABLE ROW LEVEL SECURITY;
 
 REVOKE INSERT,UPDATE ON customer_profiles FROM authenticated;
-GRANT INSERT (user_id,email,full_name,phone), UPDATE (email,full_name) ON customer_profiles TO authenticated;
+GRANT INSERT (user_id,email,full_name,phone), UPDATE (full_name,phone) ON customer_profiles TO authenticated;
 REVOKE ALL ON loyalty_settings FROM authenticated;
 REVOKE INSERT,UPDATE,DELETE ON loyalty_accounts,loyalty_ledger FROM authenticated;
 GRANT SELECT ON loyalty_accounts,loyalty_ledger TO authenticated;
@@ -70,6 +70,19 @@ CREATE POLICY loyalty_accounts_self ON loyalty_accounts
 DROP POLICY IF EXISTS loyalty_ledger_self ON loyalty_ledger;
 CREATE POLICY loyalty_ledger_self ON loyalty_ledger
   FOR SELECT TO authenticated USING (user_id=auth.uid());
+
+CREATE OR REPLACE FUNCTION prevent_verified_customer_phone_change()
+RETURNS TRIGGER LANGUAGE plpgsql AS $phoneguard$
+BEGIN
+  IF OLD.phone_verified_at IS NOT NULL AND NEW.phone IS DISTINCT FROM OLD.phone THEN
+    RAISE EXCEPTION 'Verified phone numbers can only be changed by store support';
+  END IF;
+  RETURN NEW;
+END
+$phoneguard$;
+DROP TRIGGER IF EXISTS customer_profiles_phone_guard ON customer_profiles;
+CREATE TRIGGER customer_profiles_phone_guard BEFORE UPDATE OF phone ON customer_profiles
+FOR EACH ROW EXECUTE FUNCTION prevent_verified_customer_phone_change();
 
 CREATE OR REPLACE FUNCTION award_customer_loyalty_points()
 RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $body$
