@@ -1,14 +1,21 @@
 {
   "name": "currentnai-store",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Premium gadget and electronics storefront preview",
+  "description": "CurrentNai premium gadget commerce platform",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js"
+    "check": "node --check server.js && node --check scripts/migrate.js",
+    "migrate": "node scripts/migrate.js"
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.1.0",
+    "helmet": "^8.1.0",
+    "pg": "^8.16.3"
   }
 }
