@@ -166,3 +166,10 @@ document.getElementById("emiForm")?.addEventListener("submit",event=>{
  const r=annual/1200,payment=r===0?principal/months:principal*r/(1-Math.pow(1+r,-months));
  out.textContent="Estimated monthly payment: "+money(Math.ceil(payment))+" · Total: "+money(Math.ceil(payment*months))+" · Interest estimate: "+money(Math.max(0,Math.ceil(payment*months-principal)))+". Bank fees, eligibility and actual partner terms are not included.";
 });
+
+submitEcoForm("tradeInForm","/api/trade-in/requests","tradeInResult",d=>Object.fromEntries(["name","phone","email","brand","model","condition_grade","accessories","notes","website"].map(k=>[k,d.get(k)])));
+document.getElementById("warrantyCheckForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();const d=new FormData(e.currentTarget),out=document.getElementById("warrantyCheckResult");out.textContent="Checking registry…";
+ try{const r=await fetch("/api/warranty/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({serial_number:d.get("serial_number"),phone:d.get("phone")})});const x=await r.json();if(!r.ok)throw new Error(x.error||"Could not verify warranty.");out.textContent=x.warranty.product_name+" · "+x.warranty.status.toUpperCase()+" · Valid through "+new Date(x.warranty.warranty_end).toLocaleDateString()+(x.warranty.service_center?" · "+x.warranty.service_center:"");}
+ catch(error){out.textContent=error.message;}
+});
