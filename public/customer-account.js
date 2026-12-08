@@ -7,7 +7,7 @@ export function initCustomerAccount(auth) {
   const esc = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const showAuth = mode => {
     $("customerAuthViews").hidden=false; $("customerDashboard").hidden=true;
-    $("customerSignInForm").hidden=mode!=="signin"; $("customerSignUpForm").hidden=mode!=="signup"; $("customerVerifyForm").hidden=mode!=="verify";
+    $("customerSignInForm").hidden=mode!=="signin"; $("customerSignUpForm").hidden=mode!=="signup"; $("customerVerifyForm").hidden=mode!=="verify"; $("customerForgotForm").hidden=mode!=="forgot"; $("customerResetForm").hidden=mode!=="reset";
     $("authShowSignIn").classList.toggle("active",mode==="signin"); $("authShowSignUp").classList.toggle("active",mode==="signup"); message("");
   };
   async function api(path,options={}) {
@@ -58,6 +58,19 @@ export function initCustomerAccount(auth) {
     try {const r=await auth.getSession(),u=r.data?.user||r.data?.session?.user;if(u)await loadDashboard(u);else showAuth("signin");}
     catch {showAuth("signin");}
   }
+  $("showForgotPassword").addEventListener("click",()=>showAuth("forgot"));
+  $("backToSignIn").addEventListener("click",()=>showAuth("signin"));
+  $("backToSignIn2").addEventListener("click",()=>showAuth("signin"));
+  $("customerForgotForm").addEventListener("submit",async e=>{
+    e.preventDefault();pending.email=String(new FormData(e.currentTarget).get("email")||"").trim().toLowerCase();
+    try{const r=await auth.forgetPassword.emailOtp({email:pending.email});if(r.error)throw new Error(r.error.message||"Could not send reset code.");$("customerResetForm").dataset.email=pending.email;showAuth("reset");message("Password reset code sent to "+pending.email+".");}
+    catch(err){message(err.message);}
+  });
+  $("customerResetForm").addEventListener("submit",async e=>{
+    e.preventDefault();const d=new FormData(e.currentTarget);
+    try{const r=await auth.emailOtp.resetPassword({email:e.currentTarget.dataset.email||pending.email,otp:String(d.get("otp")||""),password:String(d.get("password")||"")});if(r.error)throw new Error(r.error.message||"Password reset failed.");e.currentTarget.reset();showAuth("signin");message("Password reset. Sign in with your new password.");}
+    catch(err){message(err.message);}
+  });
   $("authShowSignIn").addEventListener("click",()=>showAuth("signin"));
   $("authShowSignUp").addEventListener("click",()=>showAuth("signup"));
   $("customerSignInForm").addEventListener("submit",async e=>{
