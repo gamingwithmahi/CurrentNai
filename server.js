@@ -55,11 +55,11 @@ app.use(helmet({
       objectSrc: ["'none'"],
       frameAncestors: ["'none'"],
       formAction: ["'self'"],
-      scriptSrc: ["'self'"],
+      scriptSrc: ["'self'", "https://ajax.googleapis.com"],
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
       fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
       imgSrc: ["'self'", "data:", "https://images.unsplash.com", "https:"],
-      connectSrc: ["'self'"],
+      connectSrc: ["'self'", "https:"],
       upgradeInsecureRequests: []
     }
   },
@@ -687,7 +687,7 @@ function validateProductInput(body, partial = false) {
   for (const key of ["model_3d_url","video_url"]) {
     if (!partial || has(key)) {
       const value = safeText(body[key],1000);
-      if (value && !/^https:\/\//i.test(value)) return { error: key + " must use HTTPS." };
+      if (value && (!/^https:\/\//i.test(value) || (key === "model_3d_url" && !/\.(glb|gltf)(?:[?#].*)?$/i.test(value)))) return { error: key + " must be a valid HTTPS media URL." };
       fields[key] = value;
     }
   }
