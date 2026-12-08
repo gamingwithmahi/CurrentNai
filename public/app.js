@@ -54,7 +54,13 @@ document.getElementById("accountOpen").addEventListener("click",()=>openModal("a
 document.getElementById("productClose").addEventListener("click",()=>closeModal("productModal"));document.getElementById("compareOpen").addEventListener("click",()=>{renderCompare();openModal("compareModal")});document.getElementById("compareOpen2").addEventListener("click",()=>{renderCompare();openModal("compareModal")});document.getElementById("compareClose").addEventListener("click",()=>closeModal("compareModal"));document.getElementById("checkoutClose").addEventListener("click",()=>closeModal("checkoutModal"));
 ["productModal","compareModal","checkoutModal","accountModal"].forEach(id=>document.getElementById(id).addEventListener("click",e=>{if(e.target.id===id)closeModal(id)}));
 document.getElementById("themeToggle").addEventListener("click",()=>{document.body.classList.toggle("theme-light");localStorage.setItem("cn-theme",document.body.classList.contains("theme-light")?"light":"dark")});if(localStorage.getItem("cn-theme")==="light")document.body.classList.add("theme-light");
-document.getElementById("trackingForm").addEventListener("submit",e=>{e.preventDefault();document.getElementById("trackingResult").textContent="Tracking reference "+document.getElementById("trackingRef").value.trim()+" cannot be verified in preview mode. Live courier status needs the order database and courier integration.";});
+document.getElementById("trackingForm").addEventListener("submit",async e=>{
+ e.preventDefault();const out=document.getElementById("trackingResult");out.textContent="Checking order…";
+ try{const response=await fetch("/api/orders/track",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({orderNumber:document.getElementById("trackingRef").value.trim(),phone:document.getElementById("trackingPhone").value.trim()})});
+ const data=await response.json();if(!response.ok)throw new Error(data.error||"Tracking unavailable.");
+ out.textContent="Order "+data.order.order_number+" · Status: "+data.order.status.replaceAll("_"," ")+" · Payment: "+data.order.payment_status+" · Last update: "+new Date(data.order.updated_at).toLocaleString();
+ }catch(error){out.textContent=error.message;}
+});
 let seconds=8*60*60;setInterval(()=>{seconds=seconds>0?seconds-1:8*60*60;const hh=String(Math.floor(seconds/3600)).padStart(2,"0"),mm=String(Math.floor(seconds%3600/60)).padStart(2,"0"),ss=String(seconds%60).padStart(2,"0");document.getElementById("saleClock").textContent="Offer ends in "+hh+":"+mm+":"+ss},1000);
 async function loadLiveProducts(){
  try{
