@@ -10,7 +10,7 @@ function money(n){return "৳ "+Number(n).toLocaleString("en-BD")}
 function priceOf(card){return Number(card.querySelector("strong").textContent.replace(/[^0-9]/g,""))}
 function openModal(id){document.getElementById(id).classList.add("open")}
 function closeModal(id){document.getElementById(id).classList.remove("open")}
-function updateCart(){const count=cart.reduce((a,b)=>a+Math.max(0,Number(b.qty)||0),0);document.getElementById("cartCount").textContent=count;document.getElementById("drawerCount").textContent="("+count+")";document.getElementById("cartTotal").textContent=money(cart.reduce((a,b)=>a+Number(b.price)*Number(b.qty),0));document.getElementById("cartItems").innerHTML=cart.length?cart.map((p,i)=>'<div class="cart-line"><div><b>'+escapeEco(p.name)+'</b><small>'+Number(p.qty)+' × '+money(p.price)+'</small></div><div class="cart-line-actions"><button type="button" data-qty="-1" data-index="'+i+'" aria-label="Decrease quantity">−</button><span>'+Number(p.qty)+'</span><button type="button" data-qty="1" data-index="'+i+'" aria-label="Increase quantity">+</button><button type="button" data-remove="'+i+'" aria-label="Remove '+escapeEco(p.name)+'">Remove</button></div></div>').join(""):'<p class="empty-cart">Your cart is waiting for something good.</p>';localStorage.setItem("cn-preview-cart",JSON.stringify(cart))}
+function updateCart(){const count=cart.reduce((a,b)=>a+Math.max(0,Number(b.qty)||0),0);document.getElementById("cartCount").textContent=count;document.getElementById("drawerCount").textContent="("+count+")";document.getElementById("cartTotal").textContent=money(cart.reduce((a,b)=>a+Number(b.price)*Number(b.qty),0));document.getElementById("cartItems").innerHTML=cart.length?cart.map((p,i)=>'<div class="cart-line"><div><b>'+escapeEco(p.name)+'</b><small>'+Number(p.qty)+' × '+money(p.price)+'</small></div><div class="cart-line-actions"><button type="button" data-qty="-1" data-index="'+i+'" aria-label="Decrease quantity">−</button><span>'+Number(p.qty)+'</span><button type="button" data-qty="1" data-index="'+i+'" aria-label="Increase quantity">+</button><button type="button" data-remove="'+i+'" aria-label="Remove '+escapeEco(p.name)+'">Remove</button></div></div>').join(""):'<p class="empty-cart">Your cart is waiting for something good.</p>';localStorage.setItem("cn-preview-cart",JSON.stringify(cart));renderCheckoutSummary()}
 function openCart(){document.getElementById("cartDrawer").classList.add("open");document.getElementById("scrim").classList.add("show")}
 function closeCart(){document.getElementById("cartDrawer").classList.remove("open");document.getElementById("scrim").classList.remove("show")}
 function addCart(card){const name=card.dataset.name,price=priceOf(card),productId=Number(card.dataset.productId)||null,stock=Number(card.dataset.stock);if(productId&&(!Number.isFinite(stock)||stock<1)){toast(name+" is out of stock");return;}const found=cart.find(p=>productId?Number(p.productId)===productId:!p.productId&&p.name===name);if(found){if(productId&&Number(found.qty)>=stock){toast("Only "+stock+" unit(s) are available.");return;}found.qty=Number(found.qty)+1;}else cart.push({productId,name,price,qty:1});updateCart();toast(name+" added to cart")}
@@ -130,14 +130,29 @@ async function loadStorePromotions(){
   window.setTimeout(()=>{popup.classList.add("open");popup.setAttribute("aria-hidden","false");},1800);
  }catch(error){/* Promotion popups are optional and never block shopping. */}
 }
+let deliveryZones={};
+function renderCheckoutSummary(){
+ const district=document.getElementById("deliveryDistrict")?.value||"";
+ const zoneKey=window.CurrentNaiCheckoutUtils?.normalizeDeliveryZone(district)||null;
+ const zone=zoneKey?deliveryZones[zoneKey]:null;
+ const fee=zone&&Number.isSafeInteger(Number(zone.fee_bdt))?Number(zone.fee_bdt):null;
+ const estimate=window.CurrentNaiCheckoutUtils?.calculateCheckoutEstimate(cart,fee);
+ const count=document.getElementById("estimateItemCount"),subtotal=document.getElementById("estimateSubtotal"),delivery=document.getElementById("estimateDelivery"),total=document.getElementById("estimateTotal"),hint=document.getElementById("deliveryFeeHint");
+ if(!count||!subtotal||!delivery||!total)return;
+ count.textContent=String(estimate?.itemCount||0);
+ subtotal.textContent=money(estimate?.subtotal||0);
+ delivery.textContent=fee===null?(district?"Unavailable":"Select district"):money(fee);
+ total.textContent=estimate?money(estimate.total):"—";
+ if(hint)hint.textContent=fee===null?(district?"Delivery pricing is unavailable for this district right now. Please contact support.":"Select your district to view the delivery charge."):"Delivery to "+district+": "+money(fee);
+}
 async function loadDeliveryFeeHint(){
- const select=document.getElementById("deliveryDistrict"),hint=document.getElementById("deliveryFeeHint");if(!select||!hint)return;
+ const select=document.getElementById("deliveryDistrict");if(!select)return;
+ select.addEventListener("change",renderCheckoutSummary);
  try{
-  const response=await fetch("/api/delivery-settings",{cache:"no-store"});if(!response.ok)return;
-  const data=await response.json(),zones=Object.fromEntries((data.zones||[]).map(z=>[z.zone,z]));
-  const update=()=>{const key=select.value==="Dhaka"?"dhaka":select.value==="Chattogram"?"chattogram":"rest";const zone=zones[key];hint.textContent=zone?"Delivery charge: ৳ "+Number(zone.fee_bdt).toLocaleString("en-BD"):"Delivery charge will be confirmed by the store.";};
-  select.addEventListener("change",update);update();
- }catch(error){hint.textContent="Delivery charge will be confirmed by the store.";}
+  const response=await fetch("/api/delivery-settings",{cache:"no-store"});if(!response.ok)throw new Error("Delivery pricing unavailable");
+  const data=await response.json();deliveryZones=Object.fromEntries((data.zones||[]).filter(z=>["dhaka","chattogram","rest"].includes(z.zone)&&Number.isSafeInteger(Number(z.fee_bdt))&&Number(z.fee_bdt)>=0).map(z=>[z.zone,z]));
+  renderCheckoutSummary();
+ }catch(error){deliveryZones={};renderCheckoutSummary();}
 }
 
 loadStorePromotions();
