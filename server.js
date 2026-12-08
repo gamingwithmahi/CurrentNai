@@ -645,7 +645,7 @@ app.patch("/api/admin/delivery-settings/:zone",adminLimiter,requireAdmin,async(r
   if(!pool)return res.status(503).json({error:"Database is unavailable."});
   const zone=normalizeZone(req.params.zone),fee=Number(req.body&&req.body.fee_bdt);
   if(!zone||!Number.isSafeInteger(fee)||fee<0||fee>100000)return res.status(400).json({error:"Enter a valid delivery zone and fee."});
-  try{const r=await pool.query("UPDATE delivery_settings SET fee_bdt=$1,updated_at=NOW() WHERE zone=$2 RETURNING zone,label,fee_bdt,is_active",[fee,zone]);if(!r.rowCount)return res.status(404).json({error:"Delivery zone not found."});return res.json({zone:r.rows[0]});}catch(error){return next(error);}
+  try{const r=await pool.query("UPDATE delivery_settings SET fee_bdt=$1,is_active=TRUE,updated_at=NOW() WHERE zone=$2 RETURNING zone,label,fee_bdt,is_active",[fee,zone]);if(!r.rowCount)return res.status(404).json({error:"Delivery zone not found."});return res.json({zone:r.rows[0]});}catch(error){return next(error);}
 });
 app.get("/api/admin/coupons",adminLimiter,requireAdmin,async(req,res,next)=>{
   if(!pool)return res.status(503).json({error:"Database is unavailable."});
