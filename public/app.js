@@ -56,4 +56,15 @@ document.getElementById("productClose").addEventListener("click",()=>closeModal(
 document.getElementById("themeToggle").addEventListener("click",()=>{document.body.classList.toggle("theme-light");localStorage.setItem("cn-theme",document.body.classList.contains("theme-light")?"light":"dark")});if(localStorage.getItem("cn-theme")==="light")document.body.classList.add("theme-light");
 document.getElementById("trackingForm").addEventListener("submit",e=>{e.preventDefault();document.getElementById("trackingResult").textContent="Tracking reference "+document.getElementById("trackingRef").value.trim()+" cannot be verified in preview mode. Live courier status needs the order database and courier integration.";});
 let seconds=8*60*60;setInterval(()=>{seconds=seconds>0?seconds-1:8*60*60;const hh=String(Math.floor(seconds/3600)).padStart(2,"0"),mm=String(Math.floor(seconds%3600/60)).padStart(2,"0"),ss=String(seconds%60).padStart(2,"0");document.getElementById("saleClock").textContent="Offer ends in "+hh+":"+mm+":"+ss},1000);
+async function loadLiveProducts(){
+ try{
+  const response=await fetch("/api/products",{headers:{"Accept":"application/json"},cache:"no-store"});if(!response.ok)return;
+  const payload=await response.json();const products=Array.isArray(payload.products)?payload.products:[];
+  if(!products.length){document.getElementById("productGrid").innerHTML='<p class="empty-cart">No verified products are published yet. Please check back soon.</p>';cards=[];return;}
+  const esc=value=>String(value??"").replace(/[&<>"\']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","\'":"&#39;"}[c]));
+  document.getElementById("productGrid").innerHTML=products.map(p=>{const image=String(p.image_url||"");const safeImage=/^https:\/\//i.test(image)?esc(image):"";return '<article class="product-card" data-product-id="'+Number(p.id)+'" data-category="'+esc(p.category)+'" data-name="'+esc(p.name)+'"><div class="product-photo"><button class="heart" aria-label="Add to wishlist">♡</button><img src="'+safeImage+'" alt="'+esc(p.name)+'" loading="lazy"><span class="quick-view">VIEW DETAILS</span><button class="compare-add" type="button">⇄ Compare</button></div><div class="product-info"><small>'+esc(p.category).toUpperCase()+'</small><h3>'+esc(p.name)+'</h3><div class="rating">CURRENTNAI SELECT <span>Verified listing</span></div><div class="buy-row"><div><strong>৳ '+Number(p.price_bdt).toLocaleString("en-BD")+'</strong>'+(p.compare_at_price_bdt?'<del>৳ '+Number(p.compare_at_price_bdt).toLocaleString("en-BD")+'</del>':"")+'</div><button class="add-cart" '+(Number(p.stock_quantity)<1?"disabled":"")+'>'+(Number(p.stock_quantity)<1?"Out of stock":"＋ Add")+'</button></div></div></article>';}).join("");
+  cards=[...document.querySelectorAll(".product-card")];compared=[];bindCardHandlers();
+ }catch(error){console.warn("Live product catalogue unavailable.");}
+}
+loadLiveProducts();
 updateCart();
