@@ -1,6 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 let adminKey = "";
+let productCache = [];
 function esc(value){return String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 async function api(path,options={}) {
   const response=await fetch(path,{...options,headers:{"Content-Type":"application/json","X-Admin-Key":adminKey,...(options.headers||{})},cache:"no-store"});
@@ -46,8 +47,8 @@ $("orderList").addEventListener("click",async e=>{
 async function loadProducts(){
  $("productList").innerHTML='<div class="empty">Loading products…</div>';
  try{
-  const data=await api("/api/admin/products");
-  $("productList").innerHTML=data.products.length?data.products.map(p=>'<div class="product-row"><div><b>'+esc(p.name)+'</b><br><small>'+esc(p.sku)+' · '+esc(p.slug)+'</small></div><div>৳ '+Number(p.price_bdt).toLocaleString("en-BD")+'</div><div>Stock: '+Number(p.stock_quantity)+'</div><div>'+(p.is_published?"Published":"Draft")+(p.is_active?"":" · Inactive")+'</div><div><button data-product-publish="'+p.id+'" data-published="'+(!p.is_published)+'">'+(p.is_published?"Unpublish":"Publish")+'</button> <button data-product-stock="'+p.id+'" data-stock="'+p.stock_quantity+'">Stock</button></div></div>').join(""):'<div class="empty">No products yet. Add your first verified product above.</div>';
+  const data=await api("/api/admin/products");productCache=data.products;
+  $("productList").innerHTML=data.products.length?data.products.map(p=>'<div class="product-row"><div><b>'+esc(p.name)+'</b><br><small>'+esc(p.sku)+' · '+esc(p.slug)+'</small></div><div>৳ '+Number(p.price_bdt).toLocaleString("en-BD")+'</div><div>Stock: '+Number(p.stock_quantity)+'</div><div>'+(p.is_published?"Published":"Draft")+(p.is_active?"":" · Inactive")+'</div><div><button data-product-edit="'+p.id+'">Edit</button> <button data-product-publish="'+p.id+'" data-published="'+(!p.is_published)+'">'+(p.is_published?"Unpublish":"Publish")+'</button> <button data-product-stock="'+p.id+'" data-stock="'+p.stock_quantity+'">Stock</button></div></div>').join(""):'<div class="empty">No products yet. Add your first verified product above.</div>';
  }catch(e){$("productList").innerHTML='<div class="empty">'+esc(e.message)+'</div>';}
 }
 $("showProducts").addEventListener("click",()=>{$("ordersPanel").hidden=true;$("productsPanel").hidden=false;loadProducts();});
@@ -55,10 +56,12 @@ $("showOrders").addEventListener("click",()=>{$("productsPanel").hidden=true;$("
 $("productForm").addEventListener("submit",async e=>{
  e.preventDefault();const form=e.currentTarget;const data=new FormData(form);
  const payload={sku:data.get("sku"),slug:data.get("slug"),name:data.get("name"),category:data.get("category"),price_bdt:Number(data.get("price_bdt")),compare_at_price_bdt:data.get("compare_at_price_bdt")||null,stock_quantity:Number(data.get("stock_quantity")),image_url:data.get("image_url"),description:data.get("description"),is_published:data.get("is_published")==="on"};
- try{await api("/api/admin/products",{method:"POST",body:JSON.stringify(payload)});form.reset();$("productMessage").textContent="Product saved. It will appear in the store only if published.";await loadProducts();}
+ try{const editId=form.dataset.editId;await api(editId?"/api/admin/products/"+editId:"/api/admin/products",{method:editId?"PATCH":"POST",body:JSON.stringify(payload)});form.reset();form.dataset.editId="";$("productMessage").textContent="Product saved. It will appear in the store only if published.";await loadProducts();}
  catch(err){$("productMessage").textContent=err.message;}
 });
 $("productList").addEventListener("click",async e=>{
+ const edit=e.target.closest("button[data-product-edit]");
+ if(edit){const p=productCache.find(item=>String(item.id)===edit.dataset.productEdit);if(!p)return;const form=$("productForm");form.dataset.editId=p.id;for(const key of ["sku","slug","name","category","price_bdt","compare_at_price_bdt","stock_quantity","description","image_url"])if(form.elements[key])form.elements[key].value=p[key]??"";form.elements.is_published.checked=Boolean(p.is_published);form.scrollIntoView({behavior:"smooth",block:"start"});return;}
  const publish=e.target.closest("button[data-product-publish]");
  const stock=e.target.closest("button[data-product-stock]");
  if(!publish&&!stock)return;
