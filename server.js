@@ -344,12 +344,40 @@ function adminAuthorized(req) {
   return crypto.timingSafeEqual(Buffer.from(configured), Buffer.from(supplied));
 }
 
+function readAdminSession(req) {
+  const cookie = String(req.headers.cookie || "").split(";").map(part => part.trim()).find(part => part.startsWith("cn_admin_session="));
+  if (!cookie || !process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_SESSION_SECRET.length < 32) return false;
+  const token = cookie.slice("cn_admin_session=".length);
+  const parts = token.split(".");
+  if (parts.length !== 2) return false;
+  const expected = crypto.createHmac("sha256", process.env.ADMIN_SESSION_SECRET).update(parts[0]).digest();
+  let supplied;
+  try { supplied = Buffer.from(parts[1], "base64url"); } catch { return false; }
+  if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+    return payload.u === process.env.ADMIN_USERNAME && Number(payload.exp) > Date.now();
+  } catch { return false; }
+}
+function verifyAdminPassword(password) {
+  const parts = String(process.env.ADMIN_PASSWORD_HASH || "").split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  try {
+    const salt = Buffer.from(parts[1], "hex"), expected = Buffer.from(parts[2], "hex");
+    if (salt.length < 16 || expected.length !== 64) return false;
+    const actual = crypto.scryptSync(String(password || ""), salt, expected.length);
+    return crypto.timingSafeEqual(actual, expected);
+  } catch { return false; }
+}
 function requireAdmin(req, res, next) {
-  if (!process.env.ADMIN_API_KEY || process.env.ADMIN_API_KEY.length < 32) {
-    return res.status(503).json({ error: "Admin access is not configured." });
+  if (req.get("origin") && !isAllowedBrowserOrigin(req)) return res.status(403).json({ error: "Request origin could not be verified." });
+  if (req.get("sec-fetch-site") === "cross-site") return res.status(403).json({ error: "Cross-site admin requests are not allowed." });
+  if (readAdminSession(req) || adminAuthorized(req)) return next();
+  if ((!process.env.ADMIN_API_KEY || process.env.ADMIN_API_KEY.length < 32) &&
+      (!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD_HASH || !process.env.ADMIN_SESSION_SECRET)) {
+    return res.status(503).json({ error: "Admin login is not configured." });
   }
-  if (!adminAuthorized(req)) return res.status(401).json({ error: "Admin authentication required." });
-  next();
+  return res.status(401).json({ error: "Admin authentication required." });
 }
 
 const adminLimiter = rateLimit({
@@ -360,6 +388,36 @@ const adminLimiter = rateLimit({
   message: { error: "Admin request limit reached. Try again later." }
 });
 
+const adminLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: "draft-8", legacyHeaders: false,
+  message: { error: "Too many login attempts. Try again later." }
+});
+app.post("/api/admin/login", adminLoginLimiter, async (req, res) => {
+  if (!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD_HASH ||
+      !process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_SESSION_SECRET.length < 32) {
+    return res.status(503).json({ error: "Admin username/password is not configured." });
+  }
+  if (!isAllowedBrowserOrigin(req) || req.get("sec-fetch-site") === "cross-site") {
+    return res.status(403).json({ error: "Request origin could not be verified." });
+  }
+  const username = safeText(req.body && req.body.username, 80);
+  const password = typeof (req.body && req.body.password) === "string" ? req.body.password : "";
+  const expectedUser = process.env.ADMIN_USERNAME;
+  const userMatches = username.length === expectedUser.length &&
+    crypto.timingSafeEqual(Buffer.from(username), Buffer.from(expectedUser));
+  if (!userMatches || !verifyAdminPassword(password)) {
+    return res.status(401).json({ error: "Incorrect username or password." });
+  }
+  const payload = Buffer.from(JSON.stringify({ u: expectedUser, exp: Date.now() + 8 * 60 * 60 * 1000 })).toString("base64url");
+  const signature = crypto.createHmac("sha256", process.env.ADMIN_SESSION_SECRET).update(payload).digest("base64url");
+  res.setHeader("Set-Cookie", "cn_admin_session=" + payload + "." + signature + "; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800");
+  res.setHeader("Cache-Control", "no-store");
+  return res.json({ ok: true, expiresIn: 28800 });
+});
+app.post("/api/admin/logout", (req, res) => {
+  res.setHeader("Set-Cookie", "cn_admin_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0");
+  return res.json({ ok: true });
+});
 app.post("/api/orders/track", orderLimiter, async (req, res, next) => {
   if (!pool) return res.status(503).json({ error: "Tracking is temporarily unavailable." });
   const orderNumber = safeText(req.body && req.body.orderNumber, 40).toUpperCase();
