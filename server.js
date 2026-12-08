@@ -882,6 +882,25 @@ app.patch("/api/admin/articles/:id",adminLimiter,requireAdmin,async(req,res,next
   try{const r=await pool.query("UPDATE articles SET slug=$1,title=$2,excerpt=$3,content=$4,cover_image_url=$5,author_name=$6,is_published=$7,published_at=CASE WHEN $7 THEN COALESCE(published_at,NOW()) ELSE NULL END,updated_at=NOW() WHERE id=$8 RETURNING *",[slug,title,excerpt,content,image,author,published,id]);if(!r.rowCount)return res.status(404).json({error:"Article not found."});return res.json({article:r.rows[0]});}catch(error){if(error.code==="23505")return res.status(409).json({error:"That article slug already exists."});return next(error);}
 });
 
+app.post("/api/price-alerts",publicFormLimiter,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Price alerts are temporarily unavailable."});
+  if(!isAllowedBrowserOrigin(req)||req.get("sec-fetch-site")==="cross-site")return res.status(403).json({error:"Request origin could not be verified."});
+  const b=req.body||{},productId=Number(b.product_id),phone=normalizeBdPhone(b.phone),email=safeText(b.email,254).toLowerCase(),target=b.target_price_bdt?Number(b.target_price_bdt):null,sms=b.consent_sms===true,emailConsent=b.consent_email===true;
+  if(safeText(b.website,120))return res.status(400).json({error:"Invalid submission."});
+  if(!Number.isSafeInteger(productId)||productId<1||!phone||!validEmail(email)||(!sms&&!emailConsent)||(emailConsent&&!email)|| (target!==null&&(!Number.isSafeInteger(target)||target<1||target>100000000)))return res.status(400).json({error:"Enter a valid product, mobile number, a notification channel consent and optional target price."});
+  try{const p=await pool.query("SELECT 1 FROM products WHERE id=$1 AND is_active=TRUE",[productId]);if(!p.rowCount)return res.status(404).json({error:"Product not found."});const r=await pool.query("INSERT INTO price_drop_alerts(product_id,phone,email,target_price_bdt,consent_sms,consent_email) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,status,created_at",[productId,phone,email,target,sms,emailConsent]);return res.status(201).json({alert:r.rows[0],message:"Your price alert request is saved. Automated SMS/email delivery is pending notification-provider setup."});}catch(error){return next(error);}
+});
+app.get("/api/admin/price-alerts",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT a.id,a.phone,a.email,a.target_price_bdt,a.consent_sms,a.consent_email,a.status,a.created_at,p.name AS product_name,p.price_bdt FROM price_drop_alerts a JOIN products p ON p.id=a.product_id ORDER BY a.created_at DESC LIMIT 200");return res.json({alerts:r.rows});}catch(error){return next(error);}
+});
+app.patch("/api/admin/price-alerts/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id),status=safeText(req.body&&req.body.status,20);
+  if(!Number.isSafeInteger(id)||id<1||!["active","notified","cancelled"].includes(status))return res.status(400).json({error:"Invalid alert update."});
+  try{const r=await pool.query("UPDATE price_drop_alerts SET status=$1,notified_at=CASE WHEN $1='notified' THEN NOW() ELSE notified_at END WHERE id=$2 RETURNING id,status",[status,id]);if(!r.rowCount)return res.status(404).json({error:"Price alert not found."});return res.json({alert:r.rows[0]});}catch(error){return next(error);}
+});
+
 app.post("/api/trade-in/requests",publicFormLimiter,async(req,res,next)=>{
   if(!pool)return res.status(503).json({error:"Trade-in applications are temporarily unavailable."});
   if(!isAllowedBrowserOrigin(req)||req.get("sec-fetch-site")==="cross-site")return res.status(403).json({error:"Request origin could not be verified."});
