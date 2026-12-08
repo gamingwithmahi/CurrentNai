@@ -806,6 +806,45 @@ app.patch("/api/admin/reviews/:id",adminLimiter,requireAdmin,async(req,res,next)
   if(!Number.isSafeInteger(id)||id<1||typeof published!=="boolean")return res.status(400).json({error:"Invalid review update."});
   try{const r=await pool.query("UPDATE customer_reviews SET is_published=$1,moderated_at=NOW() WHERE id=$2 RETURNING id,is_published",[published,id]);if(!r.rowCount)return res.status(404).json({error:"Review not found."});return res.json({review:r.rows[0]});}catch(error){return next(error);}
 });
+app.get("/api/articles/:slug",async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Articles are temporarily unavailable."});
+  const slug=safeText(req.params.slug,180);
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return res.status(400).json({error:"Invalid article address."});
+  try{const r=await pool.query("SELECT slug,title,excerpt,content,cover_image_url,author_name,published_at FROM articles WHERE slug=$1 AND is_published=TRUE",[slug]);if(!r.rowCount)return res.status(404).json({error:"Article not found."});return res.json({article:r.rows[0]});}catch(error){return next(error);}
+});
+app.get("/api/admin/faqs",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT * FROM faqs ORDER BY sort_order,id");return res.json({faqs:r.rows});}catch(error){return next(error);}
+});
+app.post("/api/admin/faqs",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const b=req.body||{},category=safeText(b.category,40)||"general",question=safeText(b.question,300),answer=safeText(b.answer,5000),order=Number(b.sort_order||0);
+  if(question.length<5||answer.length<5||!Number.isSafeInteger(order)||order<0||order>10000)return res.status(400).json({error:"Enter a valid FAQ question, answer and display order."});
+  try{const r=await pool.query("INSERT INTO faqs(category,question,answer,sort_order,is_published) VALUES($1,$2,$3,$4,$5) RETURNING *",[category,question,answer,order,b.is_published!==false]);return res.status(201).json({faq:r.rows[0]});}catch(error){return next(error);}
+});
+app.patch("/api/admin/faqs/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id),b=req.body||{};
+  if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid FAQ ID."});
+  try{const r=await pool.query("UPDATE faqs SET category=$1,question=$2,answer=$3,sort_order=$4,is_published=$5,updated_at=NOW() WHERE id=$6 RETURNING *",[safeText(b.category,40)||"general",safeText(b.question,300),safeText(b.answer,5000),Math.max(0,Math.min(10000,Number(b.sort_order)||0)),b.is_published===true,id]);if(!r.rowCount)return res.status(404).json({error:"FAQ not found."});return res.json({faq:r.rows[0]});}catch(error){return next(error);}
+});
+app.get("/api/admin/articles",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT * FROM articles ORDER BY created_at DESC LIMIT 100");return res.json({articles:r.rows});}catch(error){return next(error);}
+});
+app.post("/api/admin/articles",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const b=req.body||{},slug=safeText(b.slug,180).toLowerCase(),title=safeText(b.title,220),excerpt=safeText(b.excerpt,500),content=safeText(b.content,20000),image=safeText(b.cover_image_url,1000),author=safeText(b.author_name,100)||"CurrentNai Editorial";
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||title.length<3||content.length<20||(image&&!/^https:\/\//i.test(image)))return res.status(400).json({error:"Enter a valid slug, title, article body and HTTPS cover image."});
+  try{const published=b.is_published===true,r=await pool.query("INSERT INTO articles(slug,title,excerpt,content,cover_image_url,author_name,is_published,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,CASE WHEN $7 THEN NOW() ELSE NULL END) RETURNING *",[slug,title,excerpt,content,image,author,published]);return res.status(201).json({article:r.rows[0]});}catch(error){if(error.code==="23505")return res.status(409).json({error:"That article slug already exists."});return next(error);}
+});
+app.patch("/api/admin/articles/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id),b=req.body||{},slug=safeText(b.slug,180).toLowerCase(),title=safeText(b.title,220),excerpt=safeText(b.excerpt,500),content=safeText(b.content,20000),image=safeText(b.cover_image_url,1000),author=safeText(b.author_name,100)||"CurrentNai Editorial",published=b.is_published===true;
+  if(!Number.isSafeInteger(id)||id<1||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||title.length<3||content.length<20||(image&&!/^https:\/\//i.test(image)))return res.status(400).json({error:"Enter valid article details."});
+  try{const r=await pool.query("UPDATE articles SET slug=$1,title=$2,excerpt=$3,content=$4,cover_image_url=$5,author_name=$6,is_published=$7,published_at=CASE WHEN $7 THEN COALESCE(published_at,NOW()) ELSE NULL END,updated_at=NOW() WHERE id=$8 RETURNING *",[slug,title,excerpt,content,image,author,published,id]);if(!r.rowCount)return res.status(404).json({error:"Article not found."});return res.json({article:r.rows[0]});}catch(error){if(error.code==="23505")return res.status(409).json({error:"That article slug already exists."});return next(error);}
+});
+
 app.get("/api/admin/business-leads",adminLimiter,requireAdmin,async(req,res,next)=>{
   if(!pool)return res.status(503).json({error:"Database is unavailable."});
   try{const r=await pool.query("SELECT id,lead_type,name,phone,email,organization,details,status,admin_note,created_at FROM business_leads ORDER BY created_at DESC LIMIT 100");return res.json({leads:r.rows});}catch(error){return next(error);}
