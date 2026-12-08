@@ -189,3 +189,19 @@ document.getElementById("warrantyCheckForm")?.addEventListener("submit",async e=
 });
 
 submitEcoForm("priceAlertForm","/api/price-alerts","priceAlertResult",d=>({product_id:Number(d.get("product_id")),phone:d.get("phone"),email:d.get("email"),target_price_bdt:d.get("target_price_bdt")||null,consent_sms:d.get("consent_sms")==="on",consent_email:d.get("consent_email")==="on",website:d.get("website")}));
+
+async function loadStoreBundles(){
+ const box=document.getElementById("bundleGrid");if(!box)return;
+ try{const response=await fetch("/api/bundles",{cache:"no-store"});if(!response.ok)throw new Error("Bundles unavailable.");const data=await response.json();
+ box.innerHTML=data.bundles.length?data.bundles.map(b=>{const items=Array.isArray(b.items)?b.items:[],subtotal=items.reduce((n,p)=>n+Number(p.price_bdt)*Number(p.quantity||1),0),discount=Math.min(subtotal,Number(b.discount_bdt));return '<article class="bundle-card"><span class="section-kicker">CURATED KIT</span><h3>'+escapeEco(b.title)+'</h3><p>'+escapeEco(b.description)+'</p><ul>'+items.map(p=>'<li>'+escapeEco(p.name)+' × '+Number(p.quantity||1)+'</li>').join("")+'</ul><div class="bundle-pricing"><del>'+money(subtotal)+'</del><b>'+money(subtotal-discount)+'</b><small>Save '+money(discount)+'</small></div><button class="primary-btn" data-bundle-items="'+escapeEco(JSON.stringify(items))+'">Add complete kit →</button></article>';}).join(""):'<p class="demo-note">No curated bundles are currently published.</p>';
+ }catch(error){box.innerHTML='<p class="demo-note">Bundle catalogue is temporarily unavailable.</p>';}
+}
+document.getElementById("bundleGrid")?.addEventListener("click",event=>{
+ const button=event.target.closest("[data-bundle-items]");if(!button)return;
+ let items=[];try{items=JSON.parse(button.dataset.bundleItems);}catch{}
+ if(!items.length){toast("This bundle is not available.");return;}
+ for(const item of items){const card=document.querySelector('.product-card[data-product-id="'+Number(item.id)+'"]');if(!card||Number(card.dataset.stock)<Number(item.quantity||1)){toast("A bundle item is currently unavailable.");return;}}
+ for(const item of items){const card=document.querySelector('.product-card[data-product-id="'+Number(item.id)+'"]');for(let n=0;n<Number(item.quantity||1);n++)addCart(card);}
+ toast("Bundle added. Savings apply at checkout when the complete kit is in your cart.");
+});
+loadStoreBundles();
