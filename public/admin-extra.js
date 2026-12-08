@@ -2,7 +2,7 @@
 const extraMessage=(id,message)=>{const el=document.getElementById(id);if(el)el.textContent=message;};
 const extraEsc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function showStorePanel(id){
- ["ordersPanel","productsPanel","deliveryPanel","couponsPanel","promotionsPanel","supportPanel","reviewsPanel","businessPanel","faqsPanel","articlesPanel"].forEach(name=>{const el=document.getElementById(name);if(el)el.hidden=name!==id;});
+ ["ordersPanel","productsPanel","deliveryPanel","couponsPanel","promotionsPanel","supportPanel","reviewsPanel","businessPanel","faqsPanel","articlesPanel","tradeInsPanel","warrantyPanel"].forEach(name=>{const el=document.getElementById(name);if(el)el.hidden=name!==id;});
  if(id==="deliveryPanel")loadStoreDelivery();
  if(id==="couponsPanel")loadStoreCoupons();
  if(id==="promotionsPanel")loadStorePromotions();
@@ -12,6 +12,8 @@ function showStorePanel(id){
  if(id==="businessPanel")loadBusinessLeads();
  if(id==="faqsPanel")loadAdminFaqs();
  if(id==="articlesPanel")loadAdminArticles();
+ if(id==="tradeInsPanel")loadAdminTradeIns();
+ if(id==="warrantyPanel")loadAdminWarranty();
 }
 document.getElementById("showDelivery")?.addEventListener("click",()=>showStorePanel("deliveryPanel"));
 document.getElementById("showCoupons")?.addEventListener("click",()=>showStorePanel("couponsPanel"));
@@ -140,4 +142,29 @@ document.getElementById("articleAdminList")?.addEventListener("click",async e=>{
  const b=e.target.closest("[data-article-id]");if(!b)return;
  try{const d=await api("/api/admin/articles"),a=d.articles.find(x=>String(x.id)===b.dataset.articleId);if(!a)return;await api("/api/admin/articles/"+a.id,{method:"PATCH",body:JSON.stringify({...a,is_published:b.dataset.publish==="true"})});await loadAdminArticles();}
  catch(err){extraMessage("articleAdminMessage",err.message);}
+});
+
+
+document.getElementById("showTradeIns")?.addEventListener("click",()=>showStorePanel("tradeInsPanel"));
+document.getElementById("showWarranty")?.addEventListener("click",()=>showStorePanel("warrantyPanel"));
+document.getElementById("refreshTradeIns")?.addEventListener("click",loadAdminTradeIns);
+async function loadAdminTradeIns(){
+ const box=document.getElementById("tradeInAdminList");if(!box)return;
+ try{const d=await api("/api/admin/trade-in-requests");box.innerHTML=d.requests.length?d.requests.map(x=>'<article class="management-item"><div><b>#'+x.id+' · '+extraEsc(x.brand)+' '+extraEsc(x.model)+' · '+extraEsc(x.customer_name)+'</b><small>'+extraEsc(x.phone)+' · '+extraEsc(x.email)+' · '+extraEsc(x.condition_grade)+' · '+new Date(x.created_at).toLocaleString()+'</small><p>'+extraEsc(x.accessories)+'<br>'+extraEsc(x.notes)+'</p><small>Current quote: '+(x.estimated_value_bdt==null?"Not set":"৳ "+Number(x.estimated_value_bdt).toLocaleString("en-BD"))+'</small></div><div><select data-trade-status="'+x.id+'">'+["new","reviewing","quote_sent","accepted","rejected","completed"].map(v=>'<option value="'+v+'" '+(v===x.status?"selected":"")+'>'+v.replaceAll("_"," ")+'</option>').join("")+'</select><input data-trade-quote="'+x.id+'" type="number" min="0" placeholder="Quote BDT" value="'+(x.estimated_value_bdt??"")+'"><button data-trade-save="'+x.id+'">Update</button></div></article>').join(""):'<div class="empty">No trade-in requests yet.</div>';}
+ catch(e){box.textContent=e.message;}
+}
+document.getElementById("tradeInAdminList")?.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-trade-save]");if(!b)return;const id=b.dataset.tradeSave,status=document.querySelector('[data-trade-status="'+id+'"]').value,quote=document.querySelector('[data-trade-quote="'+id+'"]').value;
+ try{await api("/api/admin/trade-in-requests/"+id,{method:"PATCH",body:JSON.stringify({status,estimated_value_bdt:quote===""?null:Number(quote),admin_note:""})});await loadAdminTradeIns();}
+ catch(err){alert(err.message);}
+});
+async function loadAdminWarranty(){
+ const box=document.getElementById("warrantyAdminList");if(!box)return;
+ try{const d=await api("/api/admin/warranty-registry");box.innerHTML=d.records.length?d.records.map(x=>'<article class="management-item"><div><b>'+extraEsc(x.product_name||"Product")+' · '+extraEsc(x.serial_number)+'</b><small>'+extraEsc(x.customer_phone)+' · '+extraEsc(x.warranty_start)+' to '+extraEsc(x.warranty_end)+' · '+extraEsc(x.service_center)+'</small></div></article>').join(""):'<div class="empty">No warranty records registered.</div>';}
+ catch(e){box.textContent=e.message;}
+}
+document.getElementById("warrantyAdminForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();const f=e.currentTarget,d=new FormData(f);
+ try{await api("/api/admin/warranty-registry",{method:"POST",body:JSON.stringify({product_id:d.get("product_id")||null,serial_number:d.get("serial_number"),customer_phone:d.get("customer_phone"),warranty_start:d.get("warranty_start"),warranty_end:d.get("warranty_end"),service_center:d.get("service_center"),notes:d.get("notes")})});f.reset();extraMessage("warrantyAdminMessage","Warranty record registered.");await loadAdminWarranty();}
+ catch(err){extraMessage("warrantyAdminMessage",err.message);}
 });
