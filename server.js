@@ -414,6 +414,10 @@ app.post("/api/admin/login", adminLoginLimiter, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   return res.json({ ok: true, expiresIn: 28800 });
 });
+app.get("/api/admin/session", (req, res) => {
+  if (readAdminSession(req) || adminAuthorized(req)) return res.json({ authenticated: true });
+  return res.status(401).json({ authenticated: false });
+});
 app.post("/api/admin/logout", (req, res) => {
   res.setHeader("Set-Cookie", "cn_admin_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0");
   return res.json({ ok: true });
