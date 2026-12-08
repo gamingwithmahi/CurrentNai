@@ -639,7 +639,7 @@ app.get("/api/delivery-settings", async (req,res,next) => {
 });
 app.get("/api/admin/delivery-settings",adminLimiter,requireAdmin,async(req,res,next)=>{
   if(!pool)return res.status(503).json({error:"Database is unavailable."});
-  try{return res.json({zones:(await pool.query("SELECT zone,label,fee_bdt,is_active FROM delivery_settings ORDER BY sort_order")).rows);}catch(error){return next(error);}
+  try{return res.json({zones:(await pool.query("SELECT zone,label,fee_bdt,is_active FROM delivery_settings ORDER BY sort_order")).rows});}catch(error){return next(error);}
 });
 app.patch("/api/admin/delivery-settings/:zone",adminLimiter,requireAdmin,async(req,res,next)=>{
   if(!pool)return res.status(503).json({error:"Database is unavailable."});
@@ -678,7 +678,7 @@ app.get("/api/promotions",async(req,res,next)=>{
 });
 app.get("/api/admin/promotions",adminLimiter,requireAdmin,async(req,res,next)=>{
   if(!pool)return res.status(503).json({error:"Database is unavailable."});
-  try{return res.json({promotions:(await pool.query("SELECT * FROM promotions ORDER BY created_at DESC LIMIT 100")).rows);}catch(error){return next(error);}
+  try{return res.json({promotions:(await pool.query("SELECT * FROM promotions ORDER BY created_at DESC LIMIT 100")).rows});}catch(error){return next(error);}
 });
 function validatePromotion(body){
   const title=safeText(body.title,120),bodyText=safeText(body.body,500),image=safeText(body.image_url,1000),ctaLabel=safeText(body.cta_label,40),ctaUrl=safeText(body.cta_url,500);
