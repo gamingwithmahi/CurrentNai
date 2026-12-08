@@ -58,7 +58,7 @@ document.getElementById("trackingForm").addEventListener("submit",async e=>{
  e.preventDefault();const out=document.getElementById("trackingResult");out.textContent="Checking order…";
  try{const response=await fetch("/api/orders/track",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({orderNumber:document.getElementById("trackingRef").value.trim(),phone:document.getElementById("trackingPhone").value.trim()})});
  const data=await response.json();if(!response.ok)throw new Error(data.error||"Tracking unavailable.");
- out.textContent="Order "+data.order.order_number+" · Status: "+data.order.status.replaceAll("_"," ")+" · Payment: "+data.order.payment_status+" · Last update: "+new Date(data.order.updated_at).toLocaleString();
+ const history=(data.events||[]).map(event=>event.to_status.replaceAll("_"," ")+" ("+new Date(event.created_at).toLocaleString()+")").join(" → ");out.textContent="Order "+data.order.order_number+" · Status: "+data.order.status.replaceAll("_"," ")+" · Payment: "+data.order.payment_status+" · Timeline: "+(history||"No status history yet");
  }catch(error){out.textContent=error.message;}
 });
 let seconds=8*60*60;setInterval(()=>{seconds=seconds>0?seconds-1:8*60*60;const hh=String(Math.floor(seconds/3600)).padStart(2,"0"),mm=String(Math.floor(seconds%3600/60)).padStart(2,"0"),ss=String(seconds%60).padStart(2,"0");document.getElementById("saleClock").textContent="Offer ends in "+hh+":"+mm+":"+ss},1000);

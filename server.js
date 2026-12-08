@@ -231,6 +231,12 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
 
     const byId = new Map(products.rows.map((product) => [Number(product.id), product]));
     let subtotal = 0;
+    await client.query(
+      `INSERT INTO order_status_events (order_id, from_status, to_status, actor_type)
+       SELECT id, NULL, 'pending_review', 'system' FROM orders WHERE order_number = $1`,
+      [orderNumber]
+    );
+
     for (const [productId, quantity] of quantities) {
       const product = byId.get(productId);
       if (Number(product.stock_quantity) < quantity) {
@@ -329,7 +335,13 @@ app.post("/api/orders/track", orderLimiter, async (req, res, next) => {
       [orderNumber, phone]
     );
     if (!result.rowCount) return res.status(404).json({ error: "We could not verify that order. Check your details." });
-    return res.json({ order: result.rows[0] });
+    const events = await pool.query(
+      `SELECT to_status, created_at FROM order_status_events
+        WHERE order_id = (SELECT id FROM orders WHERE order_number = $1)
+        ORDER BY created_at ASC`,
+      [orderNumber]
+    );
+    return res.json({ order: result.rows[0], events: events.rows });
   } catch (error) {
     return next(error);
   }
@@ -414,6 +426,10 @@ app.patch("/api/admin/orders/:orderNumber/status", adminLimiter, requireAdmin, a
         RETURNING order_number, status, payment_status, total_bdt, updated_at`,
       [nextStatus, found.rows[0].id]
     );
+    await client.query(
+      "INSERT INTO order_status_events (order_id, from_status, to_status, actor_type) VALUES ($1, $2, $3, 'admin')",
+      [found.rows[0].id, currentStatus, nextStatus]
+    );
     await client.query("COMMIT");
     return res.json({ order: updated.rows[0] });
   } catch (error) {
@@ -453,6 +469,11 @@ app.use((error, req, res, next) => {
 if (require.main === module) {
   const server = app.listen(PORT, "0.0.0.0", () => {
     console.log("CurrentNai application listening on port " + PORT);
+    if (pool) {
+      pool.query("SELECT 1")
+        .then(() => console.log("CurrentNai database connection ready."))
+        .catch(() => console.error("CurrentNai database connection check failed."));
+    }
   });
 
   async function shutdown(signal) {
