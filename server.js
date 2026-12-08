@@ -742,7 +742,7 @@ const publicFormLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, limit: 8, standardHeaders: "draft-8", legacyHeaders: false,
   message: { error: "Too many submissions. Please try again later." }
 });
-const validEmail = value => !value || (/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(value) && value.length <= 254);
+const validEmail = value => !value || (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value) && value.length <= 254);
 
 app.get("/api/faqs", async (req,res,next) => {
   if(!pool)return res.json({faqs:[]});
