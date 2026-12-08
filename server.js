@@ -789,7 +789,9 @@ app.get("/api/articles", async (req,res,next) => {
 });
 app.get("/api/reviews", async (req,res,next) => {
   if(!pool)return res.json({reviews:[]});
-  try{const r=await pool.query("SELECT id,product_id,customer_name,rating,review_text,verified_purchase,created_at FROM customer_reviews WHERE is_published=TRUE ORDER BY created_at DESC LIMIT 30");res.setHeader("Cache-Control","public, max-age=120");return res.json({reviews:r.rows});}catch(error){return next(error);}
+  const productId=req.query.product_id?Number(req.query.product_id):null;
+  if(productId!==null&&(!Number.isSafeInteger(productId)||productId<1))return res.status(400).json({error:"Invalid product."});
+  try{const r=await pool.query("SELECT id,product_id,customer_name,rating,review_text,verified_purchase,created_at FROM customer_reviews WHERE is_published=TRUE AND ($1::bigint IS NULL OR product_id=$1) ORDER BY created_at DESC LIMIT 30",[productId]);res.setHeader("Cache-Control","public, max-age=120");return res.json({reviews:r.rows});}catch(error){return next(error);}
 });
 app.post("/api/support/requests",publicFormLimiter,async(req,res,next)=>{
   if(!pool)return res.status(503).json({error:"Support requests are temporarily unavailable."});
