@@ -32,7 +32,21 @@ function searchProducts(q){let count=0;cards.forEach(c=>{const match=c.dataset.n
 document.getElementById("searchForm").addEventListener("submit",e=>{e.preventDefault();searchProducts(document.getElementById("searchInput").value.trim())});
 document.querySelector(".cart-open").addEventListener("click",openCart);document.getElementById("closeCart").addEventListener("click",closeCart);document.getElementById("scrim").addEventListener("click",closeCart);document.getElementById("cartItems").addEventListener("click",e=>{const b=e.target.closest("[data-remove]");if(b){cart.splice(Number(b.dataset.remove),1);updateCart()}});
 document.getElementById("checkout").addEventListener("click",()=>{if(!cart.length){toast("Your cart is empty");return}closeCart();openModal("checkoutModal")});
-document.getElementById("codForm").addEventListener("submit",e=>{e.preventDefault();const data=new FormData(e.target);document.getElementById("codResult").innerHTML='<p style="color:var(--gold-soft)">Checkout preview ready for '+String(data.get("name")).replace(/[<>]/g,"")+'. No order has been placed. Live order submission will be enabled with the secure backend.</p>';});
+let orderSubmitting=false;
+document.getElementById("codForm").addEventListener("submit",async e=>{
+ e.preventDefault();if(orderSubmitting)return;
+ const data=new FormData(e.target);
+ if(!cart.length||cart.some(item=>!Number.isSafeInteger(item.productId)||item.productId<1)){document.getElementById("codResult").textContent="This cart contains preview products only. Real orders require verified products from the live catalogue.";return;}
+ orderSubmitting=true;const submit=e.target.querySelector('button[type="submit"]');submit.disabled=true;submit.textContent="Submitting securely…";
+ try{
+  let key=sessionStorage.getItem("cn-checkout-key");if(!key){key=crypto.randomUUID();sessionStorage.setItem("cn-checkout-key",key);}
+  const response=await fetch("/api/orders",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":key},body:JSON.stringify({name:data.get("name"),phone:data.get("phone"),address:data.get("address"),district:data.get("district"),items:cart.map(item=>({productId:item.productId,quantity:item.qty}))})});
+  const result=await response.json().catch(()=>({error:"Unexpected server response."}));if(!response.ok)throw new Error(result.error||"Could not submit your order.");
+  sessionStorage.removeItem("cn-checkout-key");cart=[];updateCart();closeModal("checkoutModal");toast("Order received: "+result.order.order_number);e.target.reset();
+  alert("Thank you. Your COD order "+result.order.order_number+" has been received and is pending confirmation. Total: "+money(result.order.total_bdt)+".");
+ }catch(error){document.getElementById("codResult").textContent=error.message;}
+ finally{orderSubmitting=false;submit.disabled=false;submit.textContent="Place COD order";}
+});
 document.getElementById("wishTop").addEventListener("click",()=>toast(wishes.length?wishes.length+" saved item(s) in your wishlist":"Your wishlist is empty"));
 document.getElementById("newsletter").addEventListener("submit",e=>{e.preventDefault();document.getElementById("newsletterMsg").textContent="Thanks for your interest! Mailing list integration is pending.";e.target.reset()});
 document.getElementById("mobileMenu").addEventListener("click",()=>document.querySelector(".nav").classList.toggle("mobile-open"));
