@@ -6,8 +6,11 @@ ALTER TABLE support_requests ADD CONSTRAINT support_requests_request_type_check
 
 ALTER TABLE support_requests ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS support_requests_customer_self ON support_requests;
-CREATE POLICY support_requests_customer_self ON support_requests
-  FOR SELECT,INSERT TO authenticated USING (user_id=auth.uid()) WITH CHECK (user_id=auth.uid());
+CREATE POLICY support_requests_customer_select ON support_requests
+  FOR SELECT TO authenticated USING (user_id=auth.uid());
+DROP POLICY IF EXISTS support_requests_customer_insert ON support_requests;
+CREATE POLICY support_requests_customer_insert ON support_requests
+  FOR INSERT TO authenticated WITH CHECK (user_id=auth.uid());
 DROP POLICY IF EXISTS support_requests_app_access ON support_requests;
 CREATE POLICY support_requests_app_access ON support_requests
   FOR ALL TO currentnai_render_app USING (TRUE) WITH CHECK (TRUE);
