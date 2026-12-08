@@ -229,3 +229,16 @@ document.getElementById("aiConciergeForm")?.addEventListener("submit",async e=>{
  catch(error){waiting.textContent=error.message;}
  finally{button.disabled=false;box.scrollTop=box.scrollHeight;form.elements.message.value="";form.elements.image.value="";form.elements.message.focus();}
 });
+
+async function loadProductVideoGallery(){
+ const box=document.getElementById("videoGallery");if(!box)return;
+ try{const response=await fetch("/api/products",{cache:"no-store"});if(!response.ok)throw new Error("Catalogue unavailable");const data=await response.json(),videos=(data.products||[]).filter(p=>p.video_url&&/^https:\/\//i.test(p.video_url));
+ box.innerHTML=videos.length?videos.map(p=>'<article class="video-card"><div class="video-frame">'+(/\.mp4(?:[?#].*)?$/i.test(p.video_url)?'<video controls preload="metadata" poster="'+escapeEco(p.image_url||"")+'" src="'+escapeEco(p.video_url)+'"></video>':'<a href="'+escapeEco(p.video_url)+'" target="_blank" rel="noopener">Watch unboxing video ↗</a>')+'</div><div><b>'+escapeEco(p.name)+'</b><span>'+money(Number(p.price_bdt))+'</span><button type="button" data-video-product="'+Number(p.id)+'">View product & buy →</button></div></article>').join(""):'<p class="demo-note">No product videos published yet.</p>';
+ }catch{box.innerHTML='<p class="demo-note">Product video gallery is temporarily unavailable.</p>';}
+}
+document.getElementById("videoGallery")?.addEventListener("click",event=>{
+ const button=event.target.closest("[data-video-product]");if(!button)return;
+ const card=document.querySelector('.product-card[data-product-id="'+Number(button.dataset.videoProduct)+'"]');
+ if(card){card.click();document.getElementById("products").scrollIntoView({behavior:"smooth"});}
+});
+loadProductVideoGallery();
