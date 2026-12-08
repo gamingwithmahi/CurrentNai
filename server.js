@@ -458,7 +458,7 @@ app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   const status = error.status === 413 ? 413 : error.status === 400 ? 400 : 500;
   if (status === 500) {
-    console.error(JSON.stringify({ requestId: req.requestId, error: "request_failed" }));
+    console.error(JSON.stringify({ requestId: req.requestId, error: "request_failed", code: error.code || "unknown", name: error.name || "Error" }));
   }
   res.status(status).json({
     error: status === 500 ? "An unexpected error occurred." :
@@ -472,7 +472,7 @@ if (require.main === module) {
     if (pool) {
       pool.query("SELECT 1")
         .then(() => console.log("CurrentNai database connection ready."))
-        .catch(() => console.error("CurrentNai database connection check failed."));
+        .catch((error) => console.error(JSON.stringify({ event: "database_connection_check_failed", code: error.code || "unknown", name: error.name || "Error" })));
     }
   });
 
