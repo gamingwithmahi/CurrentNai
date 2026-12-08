@@ -161,7 +161,7 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
       error: "Online order submission is not enabled yet. Please contact CurrentNai support."
     });
   }
-  if (!/^\\d+$/.test(process.env.DELIVERY_FEE_BDT || "")) {
+  if (!/^\d+$/.test(process.env.DELIVERY_FEE_BDT || "")) {
     return res.status(503).json({ error: "Delivery pricing has not been configured." });
   }
   if (!pool) {
