@@ -44,7 +44,7 @@ This file tracks the three supplied blueprint images. A feature is only called c
 - Refund execution, courier pickup booking and automatic return/refund processing.
 - Live courier GPS map, courier status webhooks and live tracking integrations.
 - Automated SMS, WhatsApp and email price-drop notifications.
-- 360-degree interactive product viewer and AR preview; product model URLs can be stored and linked, but a verified GLB/GLTF asset and an embedded viewer integration are still needed.
+- Interactive 3D product viewer and supported-device AR preview are integrated using model-viewer; each product still needs a valid HTTPS GLB/GLTF asset and cross-origin access enabled by its asset host.
 - Shoppable reels, unboxing/video library and user-generated media gallery need approved media and moderation.
 - AI concierge and image-based product discovery code is present, but it is not operational until a Gemini API key is configured and an end-to-end live catalogue test passes. The separate rule-based finder is deterministic filtering, not AI.
 - EMI/0% instalment partnerships require confirmed banks, terms, fees and eligibility rules.
