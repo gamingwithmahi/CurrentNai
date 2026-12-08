@@ -60,7 +60,7 @@ document.getElementById("codForm").addEventListener("submit",async e=>{
  orderSubmitting=true;const submit=e.target.querySelector('button[type="submit"]');submit.disabled=true;submit.textContent="Submitting securely…";
  try{
   let key=sessionStorage.getItem("cn-checkout-key");if(!key){key=crypto.randomUUID();sessionStorage.setItem("cn-checkout-key",key);}
-  const response=await fetch("/api/orders",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":key},body:JSON.stringify({name:data.get("name"),phone:data.get("phone"),address:data.get("address"),district:data.get("district"),couponCode:data.get("couponCode"),giftWrap:data.get("giftWrap")==="on",giftMessage:data.get("giftMessage"),items:cart.map(item=>({productId:item.productId,quantity:item.qty}))})});
+  const response=await fetch("/api/orders",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":key},body:JSON.stringify({name:data.get("name"),phone:data.get("phone"),address:data.get("address"),district:data.get("district"),couponCode:data.get("couponCode"),giftWrap:data.get("giftWrap")==="on",giftMessage:data.get("giftMessage"),giftWrapStyle:data.get("giftWrapStyle"),items:cart.map(item=>({productId:item.productId,quantity:item.qty}))})});
   const result=await response.json().catch(()=>({error:"Unexpected server response."}));if(!response.ok)throw new Error(result.error||"Could not submit your order.");
   sessionStorage.removeItem("cn-checkout-key");cart=[];updateCart();closeModal("checkoutModal");toast("Order received: "+result.order.order_number);e.target.reset();
   alert("Thank you. Your COD order "+result.order.order_number+" has been received and is pending confirmation. Total: "+money(result.order.total_bdt)+".");
