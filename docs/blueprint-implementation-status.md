@@ -17,7 +17,7 @@ This file tracks the three supplied blueprint images. A feature is only called c
 
 ## Customer care and business ecosystem
 
-- Warranty, repair, return/refund/exchange and general support request intake.
+- Customer account portal for return, refund, exchange, warranty, repair and general support requests, plus staff-side review and status workflow.
 - Support request review and status updates in admin.
 - FAQ and article/Buying Guide publishing and storefront feeds.
 - Customer review submissions are moderated; the public client cannot set verified-purchase status.
@@ -38,7 +38,7 @@ This file tracks the three supplied blueprint images. A feature is only called c
 
 ## Not yet operational / external dependencies
 
-- Neon Managed Better Auth email/password sign-in with email OTP verification is integrated into the customer account hub. Saved addresses, profile, order history and loyalty wallet use a dedicated Neon Data API schema with row-level security.
+- Neon Managed Better Auth email/password sign-in, email OTP verification and OTP password reset are integrated into the customer account hub. Saved addresses, profile, order history, after-sales requests and loyalty wallet use a dedicated Neon Data API schema with row-level security.
 - Customer order history remains hidden until staff manually verifies the account phone against a real order. The current Neon shared email sender is for initial testing; branded production SMTP still needs owner configuration.
 - Loyalty earning defaults to disabled (0 points per ৳100) until the store owner sets a reward rate. Points accrue only on delivered orders for verified phone matches; points redemption is not yet implemented.
 - VIP tiers, points redemption, birthday benefits and member-only offers. The basic points wallet and delivery-based earning ledger are implemented, but earning rate must be configured and redemption remains disabled.
@@ -56,6 +56,6 @@ This file tracks the three supplied blueprint images. A feature is only called c
 ## Production launch gate
 
 - Keep `CHECKOUT_ENABLED=false` until the Render service authenticates to Neon, actual delivery charges are entered, real product catalogue/stock is verified and a complete COD test order passes.
-- The production Neon schema currently contains migrations 001 through 012. Migrations 004–006 were applied in one transaction after testing on a separate Neon branch; migration 007 adds gift-wrap request fields.
+- The production Neon schema currently contains migrations 001 through 013. Migrations 004–006 were applied in one transaction after testing on a separate Neon branch; migration 007 adds gift-wrap request fields.
 - The latest observed Render database connection error was PostgreSQL `28P01` (invalid password). Do not claim production database-backed forms, admin lists or checkout are live until the connection succeeds and health reports `database: connected`.
 - Do not claim payment gateway, automated refunds, courier GPS, SMS/WhatsApp automation or AI features are active until their providers and credentials are configured and end-to-end tested.
