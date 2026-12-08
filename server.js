@@ -582,6 +582,26 @@ app.patch("/api/admin/orders/:orderNumber/status", adminLimiter, requireAdmin, a
 });
 
 
+app.get("/api/admin/customers",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT user_id,email,full_name,phone,phone_verified_at,created_at FROM customer_profiles ORDER BY created_at DESC LIMIT 200");return res.json({customers:r.rows});}catch(error){return next(error);}
+});
+app.patch("/api/admin/customers/:userId/verify-phone",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=String(req.params.userId||"");
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))return res.status(400).json({error:"Invalid customer ID."});
+  try{const r=await pool.query("UPDATE customer_profiles SET phone_verified_at=NOW(),updated_at=NOW() WHERE user_id=$1 AND phone<>'' RETURNING user_id,email,phone,phone_verified_at",[id]);if(!r.rowCount)return res.status(404).json({error:"Customer not found or no phone number saved."});return res.json({customer:r.rows[0],message:"Phone marked verified after manual staff check."});}catch(error){return next(error);}
+});
+app.get("/api/admin/loyalty-settings",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT points_per_100_bdt,minimum_redemption_points,redemption_value_bdt FROM loyalty_settings WHERE id=1");return res.json({settings:r.rows[0]||{points_per_100_bdt:0,minimum_redemption_points:0,redemption_value_bdt:0}});}catch(error){return next(error);}
+});
+app.patch("/api/admin/loyalty-settings",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const b=req.body||{},rate=Number(b.points_per_100_bdt),minimum=Number(b.minimum_redemption_points),value=Number(b.redemption_value_bdt);
+  if(!Number.isInteger(rate)||rate<0||rate>100||!Number.isInteger(minimum)||minimum<0||minimum>1000000||!Number.isInteger(value)||value<0||value>1000000)return res.status(400).json({error:"Enter valid reward rules. Points earning is disabled when the rate is zero."});
+  try{const r=await pool.query("UPDATE loyalty_settings SET points_per_100_bdt=$1,minimum_redemption_points=$2,redemption_value_bdt=$3,updated_at=NOW() WHERE id=1 RETURNING points_per_100_bdt,minimum_redemption_points,redemption_value_bdt",[rate,minimum,value]);return res.json({settings:r.rows[0]});}catch(error){return next(error);}
+});
 app.get("/api/admin/bundles",adminLimiter,requireAdmin,async(req,res,next)=>{
   if(!pool)return res.status(503).json({error:"Database is unavailable."});
   try{const r=await pool.query("SELECT b.id,b.slug,b.title,b.description,b.discount_bdt,b.is_published,COALESCE(array_agg(bi.product_id) FILTER(WHERE bi.product_id IS NOT NULL),'{}') AS product_ids FROM product_bundles b LEFT JOIN product_bundle_items bi ON bi.bundle_id=b.id GROUP BY b.id ORDER BY b.created_at DESC");return res.json({bundles:r.rows});}catch(error){return next(error);}
