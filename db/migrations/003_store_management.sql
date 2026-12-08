@@ -12,8 +12,8 @@ CREATE TABLE IF NOT EXISTS delivery_settings (
   sort_order INTEGER NOT NULL DEFAULT 0,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-INSERT INTO delivery_settings(zone,label,fee_bdt,sort_order) VALUES
- ('dhaka','Inside Dhaka',0,1),('chattogram','Inside Chattogram',0,2),('rest','Rest of Bangladesh',0,3)
+INSERT INTO delivery_settings(zone,label,fee_bdt,sort_order,is_active) VALUES
+ ('dhaka','Inside Dhaka',0,1,FALSE),('chattogram','Inside Chattogram',0,2,FALSE),('rest','Rest of Bangladesh',0,3,FALSE)
 ON CONFLICT(zone) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS coupons (
