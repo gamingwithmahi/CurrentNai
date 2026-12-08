@@ -9,7 +9,7 @@ This file tracks the three supplied blueprint images. A feature is only called c
 - Product catalogue and stock management in the admin workspace.
 - Phone-based COD order intake, order idempotency, stock reservation, status audit trail and order lookup.
 - Delivery zones, coupons and promotion popups.
-- Secure admin username/password session and phone image upload to Neon Object Storage (requires valid storage credentials).
+- Secure admin username/password session and phone image upload proxied through the authenticated server to Neon Object Storage (requires valid storage credentials).
 - Product fields now support descriptions, specification JSON, variants, warranty months, video URL and 3D model URL; product detail pages can embed MP4 previews and interactive GLB/GLTF 3D/AR models, and a shoppable product-video gallery lists supplied clips.
 - Curated product bundles with admin creation and server-side bundle discount calculation when all required items are in the order.
 - Product-specific price alert requests with explicit SMS/email channel consent and an admin queue; automatic delivery is not active.
