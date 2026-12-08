@@ -108,3 +108,68 @@ async function loadDeliveryFeeHint(){
 
 loadStorePromotions();
 loadDeliveryFeeHint();
+
+
+function escapeEco(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function submitEcoForm(formId,endpoint,resultId,makePayload){
+ const form=document.getElementById(formId),out=document.getElementById(resultId);if(!form||!out)return;
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();const button=form.querySelector('button[type="submit"],button:not([type])');if(button)button.disabled=true;out.textContent="Submitting securely…";
+  try{const data=new FormData(form),payload=makePayload(data);const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(payload)});const result=await response.json().catch(()=>({error:"Unexpected server response."}));if(!response.ok)throw new Error(result.error||"Could not submit your request.");out.textContent=result.message||"Submitted successfully.";form.reset();}
+  catch(error){out.textContent=error.message;}
+  finally{if(button)button.disabled=false;}
+ });
+}
+submitEcoForm("supportRequestForm","/api/support/requests","supportRequestResult",d=>Object.fromEntries(["request_type","name","phone","email","order_number","product_name","serial_number","subject","message","website"].map(k=>[k,d.get(k)])));
+submitEcoForm("reviewForm","/api/reviews","reviewResult",d=>({name:d.get("name"),phone:d.get("phone"),rating:Number(d.get("rating")),product_id:d.get("product_id")||null,review_text:d.get("review_text"),website:d.get("website")}));
+submitEcoForm("businessLeadForm","/api/business/leads","businessLeadResult",d=>Object.fromEntries(["lead_type","name","phone","email","organization","details","website"].map(k=>[k,d.get(k)])));
+async function loadPublicCommunity(){
+ const faq=document.getElementById("faqList"),articles=document.getElementById("articleList"),reviews=document.getElementById("reviewList");
+ try{const r=await fetch("/api/faqs",{cache:"no-store"});if(r.ok){const d=await r.json();faq.innerHTML=d.faqs.length?d.faqs.map(f=>'<details class="faq-item"><summary>'+escapeEco(f.question)+'</summary><p>'+escapeEco(f.answer)+'</p></details>').join(""):'<p class="demo-note">No FAQs have been published yet.</p>';}}catch{}
+ try{const r=await fetch("/api/articles",{cache:"no-store"});if(r.ok){const d=await r.json();articles.innerHTML=d.articles.length?d.articles.map(a=>'<article class="article-card" data-article-slug="'+escapeEco(a.slug)+'">'+(a.cover_image_url&&/^https:\/\//i.test(a.cover_image_url)?'<img src="'+escapeEco(a.cover_image_url)+'" alt="" loading="lazy">':"")+'<div><small>'+escapeEco(a.author_name||"CurrentNai Editorial")+'</small><h3>'+escapeEco(a.title)+'</h3><p>'+escapeEco(a.excerpt)+'</p></div></article>').join(""):'<p class="demo-note">No buying guides have been published yet.</p>';}}catch{}
+ try{const r=await fetch("/api/reviews",{cache:"no-store"});if(r.ok){const d=await r.json();reviews.innerHTML=d.reviews.length?d.reviews.map(v=>'<article class="review-card"><div class="review-stars">'+("★".repeat(Number(v.rating)))+("☆".repeat(5-Number(v.rating)))+'</div><b>'+escapeEco(v.customer_name)+'</b>'+(v.verified_purchase?'<span class="verified-review">Verified purchase</span>':"")+'<p>'+escapeEco(v.review_text)+'</p></article>').join(""):'<p class="demo-note">No published reviews yet. You can be the first to share a review.</p>';}}catch{}
+}
+loadPublicCommunity();
+
+
+document.getElementById("articleList")?.addEventListener("click",async event=>{
+ const card=event.target.closest("[data-article-slug]");if(!card)return;
+ try{
+  const response=await fetch("/api/articles/"+encodeURIComponent(card.dataset.articleSlug),{cache:"no-store"});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||"Article unavailable.");
+  const a=data.article,content=document.getElementById("articleModalContent");
+  content.innerHTML='<span class="section-kicker">'+escapeEco(a.author_name)+'</span><h2>'+escapeEco(a.title)+'</h2><p class="article-date">'+(a.published_at?new Date(a.published_at).toLocaleDateString():"")+'</p>'+(a.cover_image_url&&/^https:\/\//i.test(a.cover_image_url)?'<img class="article-hero-image" src="'+escapeEco(a.cover_image_url)+'" alt="">':"")+'<div class="article-body">'+escapeEco(a.content).replace(/\n/g,"<br>")+'</div>';
+  const modal=document.getElementById("articleModal");modal.classList.add("open");modal.setAttribute("aria-hidden","false");
+ }catch(error){toast(error.message);}
+});
+document.getElementById("articleClose")?.addEventListener("click",()=>{const m=document.getElementById("articleModal");m.classList.remove("open");m.setAttribute("aria-hidden","true");});
+document.getElementById("articleModal")?.addEventListener("click",e=>{if(e.target.id==="articleModal"){e.currentTarget.classList.remove("open");e.currentTarget.setAttribute("aria-hidden","true");}});
+
+document.getElementById("finderForm")?.addEventListener("submit",event=>{
+ event.preventDefault();const d=new FormData(event.currentTarget),budget=d.get("budget"),category=d.get("category");let count=0;
+ cards.forEach(card=>{const price=priceOf(card),matchBudget=budget==="any"||price<=Number(budget),matchCategory=category==="all"||card.dataset.category===category;card.hidden=!(matchBudget&&matchCategory);if(!card.hidden)count++;});
+ document.getElementById("finderMessage").textContent=count?count+" matching product(s) in the current live catalogue.":"No products match these filters. Try a higher budget or another category.";
+ document.getElementById("products").scrollIntoView({behavior:"smooth"});
+});
+document.getElementById("voiceSearch")?.addEventListener("click",()=>{
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Speech){toast("Voice search is not supported in this browser.");return;}
+ const recognition=new Speech();recognition.lang="bn-BD";recognition.interimResults=false;recognition.maxAlternatives=1;
+ recognition.onstart=()=>toast("Listening…");
+ recognition.onresult=event=>{const q=event.results[0][0].transcript;document.getElementById("searchInput").value=q;searchProducts(q);};
+ recognition.onerror=()=>toast("Voice search could not start. Check microphone permission.");
+ recognition.start();
+});
+document.getElementById("emiForm")?.addEventListener("submit",event=>{
+ event.preventDefault();const d=new FormData(event.currentTarget),principal=Number(d.get("amount")),annual=Number(d.get("rate")),months=Number(d.get("months")),out=document.getElementById("emiResult");
+ if(!Number.isFinite(principal)||principal<=0||principal>10000000||!Number.isFinite(annual)||annual<0||annual>50||!Number.isInteger(months)||months<1){out.textContent="Enter valid values to calculate.";return;}
+ const r=annual/1200,payment=r===0?principal/months:principal*r/(1-Math.pow(1+r,-months));
+ out.textContent="Estimated monthly payment: "+money(Math.ceil(payment))+" · Total: "+money(Math.ceil(payment*months))+" · Interest estimate: "+money(Math.max(0,Math.ceil(payment*months-principal)))+". Bank fees, eligibility and actual partner terms are not included.";
+});
+
+submitEcoForm("tradeInForm","/api/trade-in/requests","tradeInResult",d=>Object.fromEntries(["name","phone","email","brand","model","condition_grade","accessories","notes","website"].map(k=>[k,d.get(k)])));
+document.getElementById("warrantyCheckForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();const d=new FormData(e.currentTarget),out=document.getElementById("warrantyCheckResult");out.textContent="Checking registry…";
+ try{const r=await fetch("/api/warranty/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({serial_number:d.get("serial_number"),phone:d.get("phone")})});const x=await r.json();if(!r.ok)throw new Error(x.error||"Could not verify warranty.");out.textContent=x.warranty.product_name+" · "+x.warranty.status.toUpperCase()+" · Valid through "+new Date(x.warranty.warranty_end).toLocaleDateString()+(x.warranty.service_center?" · "+x.warranty.service_center:"");}
+ catch(error){out.textContent=error.message;}
+});

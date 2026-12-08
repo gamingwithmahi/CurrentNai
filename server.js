@@ -121,7 +121,7 @@ app.get("/api/products", async (req, res, next) => {
   try {
     const result = await pool.query(
       `SELECT id, sku, slug, name, description, category, price_bdt,
-              compare_at_price_bdt, image_url, stock_quantity
+              compare_at_price_bdt, image_url, stock_quantity, specifications, variants, model_3d_url, video_url, warranty_months
          FROM products
         WHERE is_published = TRUE AND is_active = TRUE
         ORDER BY sort_order ASC, id DESC
@@ -547,7 +547,7 @@ app.get("/api/admin/products", adminLimiter, requireAdmin, async (req, res, next
   try {
     const result = await pool.query(
       `SELECT id, sku, slug, name, description, category, price_bdt,
-              compare_at_price_bdt, image_url, stock_quantity, is_published,
+              compare_at_price_bdt, image_url, stock_quantity, specifications, variants, model_3d_url, video_url, warranty_months, is_published,
               is_active, created_at, updated_at
          FROM products ORDER BY created_at DESC LIMIT 200`
     );
@@ -605,6 +605,40 @@ function validateProductInput(body, partial = false) {
     if (!Number.isSafeInteger(stock) || stock < 0 || stock > 1000000) return { error: "Enter a valid stock quantity." };
     fields.stock_quantity = stock;
   }
+  if (!partial || has("specifications")) {
+    let specs = body.specifications ?? {};
+    if (typeof specs === "string") { try { specs = JSON.parse(specs || "{}"); } catch { return { error: "Specifications must be valid JSON." }; } }
+    if (!specs || typeof specs !== "object" || Array.isArray(specs) || Object.keys(specs).length > 30) return { error: "Specifications must be an object with at most 30 entries." };
+    const clean = {};
+    for (const [key,value] of Object.entries(specs)) {
+      if (!safeText(key,60) || !["string","number","boolean"].includes(typeof value) || String(value).length > 300) return { error: "Each specification needs a short name and text value." };
+      clean[safeText(key,60)] = String(value).slice(0,300);
+    }
+    fields.specifications = clean;
+  }
+  if (!partial || has("variants")) {
+    let variants = body.variants ?? [];
+    if (typeof variants === "string") { try { variants = JSON.parse(variants || "[]"); } catch { return { error: "Variants must be valid JSON." }; } }
+    if (!Array.isArray(variants) || variants.length > 20) return { error: "Variants must be a list of at most 20 options." };
+    const clean = [];
+    for (const variant of variants) {
+      if (!variant || typeof variant !== "object" || !safeText(variant.name,60) || !Array.isArray(variant.options) || variant.options.length > 10 || variant.options.some(v => typeof v !== "string" || !safeText(v,60))) return { error: "Each variant needs a name and up to 10 options." };
+      clean.push({name:safeText(variant.name,60),options:variant.options.map(v=>safeText(v,60))});
+    }
+    fields.variants = clean;
+  }
+  for (const key of ["model_3d_url","video_url"]) {
+    if (!partial || has(key)) {
+      const value = safeText(body[key],1000);
+      if (value && !/^https:\/\//i.test(value)) return { error: key + " must use HTTPS." };
+      fields[key] = value;
+    }
+  }
+  if (!partial || has("warranty_months")) {
+    const months = Number(body.warranty_months ?? 0);
+    if (!Number.isSafeInteger(months) || months < 0 || months > 120) return { error: "Warranty months must be between 0 and 120." };
+    fields.warranty_months = months;
+  }
   if (!partial || has("is_published")) {
     if (typeof body.is_published !== "boolean") return { error: "Publication status must be true or false." };
     fields.is_published = body.is_published;
@@ -629,10 +663,10 @@ app.post("/api/admin/products", adminLimiter, requireAdmin, async (req, res, nex
     const result = await pool.query(
       `INSERT INTO products
         (sku, slug, name, description, category, price_bdt, compare_at_price_bdt,
-         image_url, stock_quantity, is_published, is_active)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE)
-       RETURNING id, sku, slug, name, price_bdt, stock_quantity, is_published`,
-      [p.sku,p.slug,p.name,p.description,p.category,p.price_bdt,p.compare_at_price_bdt,p.image_url,p.stock_quantity,p.is_published]
+         image_url, stock_quantity, specifications, variants, model_3d_url, video_url, warranty_months, is_published, is_active)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,TRUE)
+       RETURNING id, sku, slug, name, price_bdt, stock_quantity, specifications, variants, model_3d_url, video_url, warranty_months, is_published`,
+      [p.sku,p.slug,p.name,p.description,p.category,p.price_bdt,p.compare_at_price_bdt,p.image_url,p.stock_quantity,p.specifications,p.variants,p.model_3d_url,p.video_url,p.warranty_months,p.is_published]
     );
     return res.status(201).json({ product: result.rows[0] });
   } catch (error) {
@@ -653,7 +687,8 @@ app.patch("/api/admin/products/:id", adminLimiter, requireAdmin, async (req, res
   const columns = {
     sku: "sku", slug: "slug", name: "name", description: "description",
     category: "category", price_bdt: "price_bdt", compare_at_price_bdt: "compare_at_price_bdt",
-    image_url: "image_url", stock_quantity: "stock_quantity",
+    image_url: "image_url", stock_quantity: "stock_quantity", specifications:"specifications", variants:"variants",
+    model_3d_url:"model_3d_url", video_url:"video_url", warranty_months:"warranty_months",
     is_published: "is_published", is_active: "is_active"
   };
   try {
@@ -663,7 +698,7 @@ app.patch("/api/admin/products/:id", adminLimiter, requireAdmin, async (req, res
     const result = await pool.query(
       `UPDATE products SET ${assignments.join(", ")}, updated_at = NOW()
         WHERE id = $${values.length}
-        RETURNING id, sku, slug, name, price_bdt, stock_quantity, is_published, is_active`,
+        RETURNING id, sku, slug, name, price_bdt, stock_quantity, specifications, variants, model_3d_url, video_url, warranty_months, is_published, is_active`,
       values
     );
     if (!result.rowCount) return res.status(404).json({ error: "Product not found." });
@@ -738,6 +773,159 @@ app.get("/api/promotions",async(req,res,next)=>{
   if(!pool)return res.json({promotions:[]});
   try{const r=await pool.query("SELECT id,title,body,image_url,cta_label,cta_url,starts_at,ends_at FROM promotions WHERE is_active=TRUE AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>=NOW()) ORDER BY priority DESC,id DESC LIMIT 5");res.setHeader("Cache-Control","public, max-age=60");return res.json({promotions:r.rows});}catch(error){return next(error);}
 });
+const publicFormLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, limit: 8, standardHeaders: "draft-8", legacyHeaders: false,
+  message: { error: "Too many submissions. Please try again later." }
+});
+const validEmail = value => !value || (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value) && value.length <= 254);
+
+app.get("/api/faqs", async (req,res,next) => {
+  if(!pool)return res.json({faqs:[]});
+  try{const r=await pool.query("SELECT id,category,question,answer FROM faqs WHERE is_published=TRUE ORDER BY sort_order,id LIMIT 100");res.setHeader("Cache-Control","public, max-age=300");return res.json({faqs:r.rows});}catch(error){return next(error);}
+});
+app.get("/api/articles", async (req,res,next) => {
+  if(!pool)return res.json({articles:[]});
+  try{const r=await pool.query("SELECT id,slug,title,excerpt,cover_image_url,author_name,published_at FROM articles WHERE is_published=TRUE ORDER BY published_at DESC NULLS LAST,id DESC LIMIT 30");res.setHeader("Cache-Control","public, max-age=300");return res.json({articles:r.rows});}catch(error){return next(error);}
+});
+app.get("/api/reviews", async (req,res,next) => {
+  if(!pool)return res.json({reviews:[]});
+  try{const r=await pool.query("SELECT id,product_id,customer_name,rating,review_text,verified_purchase,created_at FROM customer_reviews WHERE is_published=TRUE ORDER BY created_at DESC LIMIT 30");res.setHeader("Cache-Control","public, max-age=120");return res.json({reviews:r.rows});}catch(error){return next(error);}
+});
+app.post("/api/support/requests",publicFormLimiter,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Support requests are temporarily unavailable."});
+  if(!isAllowedBrowserOrigin(req)||req.get("sec-fetch-site")==="cross-site")return res.status(403).json({error:"Request origin could not be verified."});
+  const b=req.body||{},type=safeText(b.request_type,20),name=safeText(b.name,100),phone=normalizeBdPhone(b.phone),email=safeText(b.email,254).toLowerCase();
+  const order=safeText(b.order_number,40).toUpperCase(),product=safeText(b.product_name,180),serial=safeText(b.serial_number,100),subject=safeText(b.subject,160),message=safeText(b.message,3000);
+  if(safeText(b.website,120))return res.status(400).json({error:"Invalid submission."});
+  if(!["return","warranty","repair","service","contact"].includes(type)||name.length<2||!phone||!validEmail(email)||message.length<10)return res.status(400).json({error:"Please complete the required fields with valid contact details."});
+  try{const r=await pool.query("INSERT INTO support_requests(request_type,customer_name,phone,email,order_number,product_name,serial_number,subject,message) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,request_type,status,created_at",[type,name,phone,email,order,product,serial,subject,message]);return res.status(201).json({request:r.rows[0],message:"Your request has been received. Keep your reference number for follow-up."});}catch(error){return next(error);}
+});
+app.post("/api/reviews",publicFormLimiter,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Reviews are temporarily unavailable."});
+  if(!isAllowedBrowserOrigin(req)||req.get("sec-fetch-site")==="cross-site")return res.status(403).json({error:"Request origin could not be verified."});
+  const b=req.body||{},name=safeText(b.name,100),phone=normalizeBdPhone(b.phone),rating=Number(b.rating),review=safeText(b.review_text,1500),productId=b.product_id?Number(b.product_id):null;
+  if(safeText(b.website,120))return res.status(400).json({error:"Invalid submission."});
+  if(name.length<2||!phone||!Number.isInteger(rating)||rating<1||rating>5||review.length<10||(productId!==null&&(!Number.isSafeInteger(productId)||productId<1)))return res.status(400).json({error:"Enter your name, valid phone, a 1–5 star rating and a review of at least 10 characters."});
+  try{if(productId){const p=await pool.query("SELECT 1 FROM products WHERE id=$1",[productId]);if(!p.rowCount)return res.status(404).json({error:"Product not found."});}
+    const r=await pool.query("INSERT INTO customer_reviews(product_id,customer_name,phone,rating,review_text,verified_purchase,is_published) VALUES($1,$2,$3,$4,$5,FALSE,FALSE) RETURNING id,created_at",[productId,name,phone,rating,review]);
+    return res.status(201).json({review:{id:r.rows[0].id,status:"pending_moderation",created_at:r.rows[0].created_at},message:"Thank you. Your review will appear after moderation."});
+  }catch(error){return next(error);}
+});
+app.post("/api/business/leads",publicFormLimiter,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Applications are temporarily unavailable."});
+  if(!isAllowedBrowserOrigin(req)||req.get("sec-fetch-site")==="cross-site")return res.status(403).json({error:"Request origin could not be verified."});
+  const b=req.body||{},type=safeText(b.lead_type,20),name=safeText(b.name,100),phone=normalizeBdPhone(b.phone),email=safeText(b.email,254).toLowerCase(),org=safeText(b.organization,180),details=safeText(b.details,3000);
+  if(safeText(b.website,120))return res.status(400).json({error:"Invalid submission."});
+  if(!["b2b","affiliate","career"].includes(type)||name.length<2||!phone||!validEmail(email)||details.length<10)return res.status(400).json({error:"Please complete the required fields with valid contact details."});
+  try{const r=await pool.query("INSERT INTO business_leads(lead_type,name,phone,email,organization,details) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,status,created_at",[type,name,phone,email,org,details]);return res.status(201).json({application:{id:r.rows[0].id,status:r.rows[0].status},message:"Thank you. Your application has been received."});}catch(error){return next(error);}
+});
+
+app.get("/api/admin/support-requests",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const status=safeText(req.query.status,20);
+  try{const r=await pool.query("SELECT id,request_type,customer_name,phone,email,order_number,product_name,serial_number,subject,message,status,admin_note,created_at FROM support_requests WHERE ($1='' OR status=$1) ORDER BY created_at DESC LIMIT 100",[status]);return res.json({requests:r.rows});}catch(error){return next(error);}
+});
+app.patch("/api/admin/support-requests/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id),status=safeText(req.body&&req.body.status,20),note=safeText(req.body&&req.body.admin_note,3000);
+  if(!Number.isSafeInteger(id)||id<1||!["open","in_review","waiting_customer","approved","rejected","resolved","closed"].includes(status))return res.status(400).json({error:"Invalid request update."});
+  try{const r=await pool.query("UPDATE support_requests SET status=$1,admin_note=$2,updated_at=NOW() WHERE id=$3 RETURNING id,status,admin_note",[status,note,id]);if(!r.rowCount)return res.status(404).json({error:"Request not found."});return res.json({request:r.rows[0]});}catch(error){return next(error);}
+});
+app.get("/api/admin/reviews",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT id,product_id,customer_name,phone,rating,review_text,verified_purchase,is_published,created_at FROM customer_reviews ORDER BY created_at DESC LIMIT 100");return res.json({reviews:r.rows});}catch(error){return next(error);}
+});
+app.patch("/api/admin/reviews/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id),published=req.body&&req.body.is_published;
+  if(!Number.isSafeInteger(id)||id<1||typeof published!=="boolean")return res.status(400).json({error:"Invalid review update."});
+  try{const r=await pool.query("UPDATE customer_reviews SET is_published=$1,moderated_at=NOW() WHERE id=$2 RETURNING id,is_published",[published,id]);if(!r.rowCount)return res.status(404).json({error:"Review not found."});return res.json({review:r.rows[0]});}catch(error){return next(error);}
+});
+app.get("/api/articles/:slug",async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Articles are temporarily unavailable."});
+  const slug=safeText(req.params.slug,180);
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return res.status(400).json({error:"Invalid article address."});
+  try{const r=await pool.query("SELECT slug,title,excerpt,content,cover_image_url,author_name,published_at FROM articles WHERE slug=$1 AND is_published=TRUE",[slug]);if(!r.rowCount)return res.status(404).json({error:"Article not found."});return res.json({article:r.rows[0]});}catch(error){return next(error);}
+});
+app.get("/api/admin/faqs",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT * FROM faqs ORDER BY sort_order,id");return res.json({faqs:r.rows});}catch(error){return next(error);}
+});
+app.post("/api/admin/faqs",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const b=req.body||{},category=safeText(b.category,40)||"general",question=safeText(b.question,300),answer=safeText(b.answer,5000),order=Number(b.sort_order||0);
+  if(question.length<5||answer.length<5||!Number.isSafeInteger(order)||order<0||order>10000)return res.status(400).json({error:"Enter a valid FAQ question, answer and display order."});
+  try{const r=await pool.query("INSERT INTO faqs(category,question,answer,sort_order,is_published) VALUES($1,$2,$3,$4,$5) RETURNING *",[category,question,answer,order,b.is_published!==false]);return res.status(201).json({faq:r.rows[0]});}catch(error){return next(error);}
+});
+app.patch("/api/admin/faqs/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id),b=req.body||{};
+  if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid FAQ ID."});
+  try{const r=await pool.query("UPDATE faqs SET category=$1,question=$2,answer=$3,sort_order=$4,is_published=$5,updated_at=NOW() WHERE id=$6 RETURNING *",[safeText(b.category,40)||"general",safeText(b.question,300),safeText(b.answer,5000),Math.max(0,Math.min(10000,Number(b.sort_order)||0)),b.is_published===true,id]);if(!r.rowCount)return res.status(404).json({error:"FAQ not found."});return res.json({faq:r.rows[0]});}catch(error){return next(error);}
+});
+app.get("/api/admin/articles",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT * FROM articles ORDER BY created_at DESC LIMIT 100");return res.json({articles:r.rows});}catch(error){return next(error);}
+});
+app.post("/api/admin/articles",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const b=req.body||{},slug=safeText(b.slug,180).toLowerCase(),title=safeText(b.title,220),excerpt=safeText(b.excerpt,500),content=safeText(b.content,20000),image=safeText(b.cover_image_url,1000),author=safeText(b.author_name,100)||"CurrentNai Editorial";
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||title.length<3||content.length<20||(image&&!/^https:\/\//i.test(image)))return res.status(400).json({error:"Enter a valid slug, title, article body and HTTPS cover image."});
+  try{const published=b.is_published===true,r=await pool.query("INSERT INTO articles(slug,title,excerpt,content,cover_image_url,author_name,is_published,published_at) VALUES($1,$2,$3,$4,$5,$6,$7,CASE WHEN $7 THEN NOW() ELSE NULL END) RETURNING *",[slug,title,excerpt,content,image,author,published]);return res.status(201).json({article:r.rows[0]});}catch(error){if(error.code==="23505")return res.status(409).json({error:"That article slug already exists."});return next(error);}
+});
+app.patch("/api/admin/articles/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id),b=req.body||{},slug=safeText(b.slug,180).toLowerCase(),title=safeText(b.title,220),excerpt=safeText(b.excerpt,500),content=safeText(b.content,20000),image=safeText(b.cover_image_url,1000),author=safeText(b.author_name,100)||"CurrentNai Editorial",published=b.is_published===true;
+  if(!Number.isSafeInteger(id)||id<1||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||title.length<3||content.length<20||(image&&!/^https:\/\//i.test(image)))return res.status(400).json({error:"Enter valid article details."});
+  try{const r=await pool.query("UPDATE articles SET slug=$1,title=$2,excerpt=$3,content=$4,cover_image_url=$5,author_name=$6,is_published=$7,published_at=CASE WHEN $7 THEN COALESCE(published_at,NOW()) ELSE NULL END,updated_at=NOW() WHERE id=$8 RETURNING *",[slug,title,excerpt,content,image,author,published,id]);if(!r.rowCount)return res.status(404).json({error:"Article not found."});return res.json({article:r.rows[0]});}catch(error){if(error.code==="23505")return res.status(409).json({error:"That article slug already exists."});return next(error);}
+});
+
+app.post("/api/trade-in/requests",publicFormLimiter,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Trade-in applications are temporarily unavailable."});
+  if(!isAllowedBrowserOrigin(req)||req.get("sec-fetch-site")==="cross-site")return res.status(403).json({error:"Request origin could not be verified."});
+  const b=req.body||{},name=safeText(b.name,100),phone=normalizeBdPhone(b.phone),email=safeText(b.email,254).toLowerCase(),brand=safeText(b.brand,100),model=safeText(b.model,160),grade=safeText(b.condition_grade,20),accessories=safeText(b.accessories,500),notes=safeText(b.notes,2000);
+  if(safeText(b.website,120))return res.status(400).json({error:"Invalid submission."});
+  if(name.length<2||!phone||!validEmail(email)||brand.length<2||model.length<2||!["excellent","good","fair","poor"].includes(grade))return res.status(400).json({error:"Enter valid contact details and device information."});
+  try{const r=await pool.query("INSERT INTO trade_in_requests(customer_name,phone,email,brand,model,condition_grade,accessories,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,status,created_at",[name,phone,email,brand,model,grade,accessories,notes]);return res.status(201).json({request:r.rows[0],message:"Your trade-in request has been received. Final value requires physical inspection."});}catch(error){return next(error);}
+});
+app.post("/api/warranty/check",publicFormLimiter,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Warranty verification is temporarily unavailable."});
+  const serial=safeText(req.body&&req.body.serial_number,100),phone=normalizeBdPhone(req.body&&req.body.phone);
+  if(!serial||!phone)return res.status(400).json({error:"Enter the registered serial number and purchase phone."});
+  try{const r=await pool.query("SELECT w.warranty_start,w.warranty_end,w.service_center,p.name AS product_name FROM warranty_registry w LEFT JOIN products p ON p.id=w.product_id WHERE w.serial_number=$1 AND w.customer_phone=$2",[serial,phone]);if(!r.rowCount)return res.status(404).json({error:"No matching warranty record was found. Contact support if you believe this is an error."});const w=r.rows[0];return res.json({warranty:{product_name:w.product_name,warranty_start:w.warranty_start,warranty_end:w.warranty_end,service_center:w.service_center,status:new Date(w.warranty_end+"T23:59:59Z")>=new Date()?"active":"expired"}});}catch(error){return next(error);}
+});
+app.get("/api/admin/trade-in-requests",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT * FROM trade_in_requests ORDER BY created_at DESC LIMIT 100");return res.json({requests:r.rows});}catch(error){return next(error);}
+});
+app.patch("/api/admin/trade-in-requests/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id),b=req.body||{},status=safeText(b.status,20),quote=b.estimated_value_bdt===""||b.estimated_value_bdt==null?null:Number(b.estimated_value_bdt),note=safeText(b.admin_note,3000);
+  if(!Number.isSafeInteger(id)||id<1||!["new","reviewing","quote_sent","accepted","rejected","completed"].includes(status)||(quote!==null&&(!Number.isSafeInteger(quote)||quote<0||quote>10000000)))return res.status(400).json({error:"Enter a valid trade-in status and quote."});
+  try{const r=await pool.query("UPDATE trade_in_requests SET status=$1,estimated_value_bdt=$2,admin_note=$3,updated_at=NOW() WHERE id=$4 RETURNING id,status,estimated_value_bdt,admin_note",[status,quote,note,id]);if(!r.rowCount)return res.status(404).json({error:"Trade-in request not found."});return res.json({request:r.rows[0]});}catch(error){return next(error);}
+});
+app.get("/api/admin/warranty-registry",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT w.id,w.product_id,w.serial_number,w.customer_phone,w.warranty_start,w.warranty_end,w.service_center,w.notes,p.name AS product_name FROM warranty_registry w LEFT JOIN products p ON p.id=w.product_id ORDER BY w.created_at DESC LIMIT 200");return res.json({records:r.rows});}catch(error){return next(error);}
+});
+app.post("/api/admin/warranty-registry",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const b=req.body||{},serial=safeText(b.serial_number,100),phone=normalizeBdPhone(b.customer_phone),start=safeText(b.warranty_start,10),end=safeText(b.warranty_end,10),center=safeText(b.service_center,180),notes=safeText(b.notes,1000),productId=b.product_id?Number(b.product_id):null;
+  if(!serial||!phone||!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end)||end<start||(productId!==null&&(!Number.isSafeInteger(productId)||productId<1)))return res.status(400).json({error:"Enter a serial number, registered phone and valid warranty dates."});
+  try{const r=await pool.query("INSERT INTO warranty_registry(product_id,serial_number,customer_phone,warranty_start,warranty_end,service_center,notes) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,serial_number,warranty_end",[productId,serial,phone,start,end,center,notes]);return res.status(201).json({record:r.rows[0]});}catch(error){if(error.code==="23505")return res.status(409).json({error:"That serial number is already registered."});return next(error);}
+});
+
+app.get("/api/admin/business-leads",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT id,lead_type,name,phone,email,organization,details,status,admin_note,created_at FROM business_leads ORDER BY created_at DESC LIMIT 100");return res.json({leads:r.rows});}catch(error){return next(error);}
+});
+app.patch("/api/admin/business-leads/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id),status=safeText(req.body&&req.body.status,20),note=safeText(req.body&&req.body.admin_note,3000);
+  if(!Number.isSafeInteger(id)||id<1||!["new","reviewing","contacted","accepted","rejected","closed"].includes(status))return res.status(400).json({error:"Invalid application update."});
+  try{const r=await pool.query("UPDATE business_leads SET status=$1,admin_note=$2,updated_at=NOW() WHERE id=$3 RETURNING id,status,admin_note",[status,note,id]);if(!r.rowCount)return res.status(404).json({error:"Application not found."});return res.json({lead:r.rows[0]});}catch(error){return next(error);}
+});
+
 app.get("/api/admin/promotions",adminLimiter,requireAdmin,async(req,res,next)=>{
   if(!pool)return res.status(503).json({error:"Database is unavailable."});
   try{return res.json({promotions:(await pool.query("SELECT * FROM promotions ORDER BY created_at DESC LIMIT 100")).rows});}catch(error){return next(error);}
