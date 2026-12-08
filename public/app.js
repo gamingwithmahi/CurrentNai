@@ -211,3 +211,15 @@ document.getElementById("bundleGrid")?.addEventListener("click",event=>{
  toast("Bundle added. Savings apply at checkout when the complete kit is in your cart.");
 });
 loadStoreBundles();
+
+const aiPanel=document.getElementById("aiConcierge");
+document.getElementById("aiConciergeOpen")?.addEventListener("click",()=>{aiPanel?.classList.add("open");aiPanel?.setAttribute("aria-hidden","false");});
+document.getElementById("aiConciergeClose")?.addEventListener("click",()=>{aiPanel?.classList.remove("open");aiPanel?.setAttribute("aria-hidden","true");});
+document.getElementById("aiConciergeForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();const form=e.currentTarget,d=new FormData(form),box=document.getElementById("aiConciergeMessages"),button=form.querySelector("button");
+ const user=document.createElement("p");user.className="ai-message user";user.textContent=d.get("message");box.appendChild(user);
+ const waiting=document.createElement("p");waiting.className="ai-message";waiting.textContent="Checking the live catalogue…";box.appendChild(waiting);box.scrollTop=box.scrollHeight;button.disabled=true;
+ try{const response=await fetch("/api/ai/shopping-assistant",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:d.get("message"),budget:d.get("budget")||0,category:d.get("category")})});const result=await response.json();if(!response.ok)throw new Error(result.error||"AI assistant unavailable.");waiting.textContent=result.answer;}
+ catch(error){waiting.textContent=error.message;}
+ finally{button.disabled=false;box.scrollTop=box.scrollHeight;form.elements.message.value="";form.elements.message.focus();}
+});
