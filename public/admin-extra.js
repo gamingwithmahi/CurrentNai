@@ -2,7 +2,7 @@
 const extraMessage=(id,message)=>{const el=document.getElementById(id);if(el)el.textContent=message;};
 const extraEsc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function showStorePanel(id){
- ["ordersPanel","productsPanel","deliveryPanel","couponsPanel","promotionsPanel","supportPanel","reviewsPanel","businessPanel","faqsPanel","articlesPanel","tradeInsPanel","warrantyPanel","priceAlertsPanel"].forEach(name=>{const el=document.getElementById(name);if(el)el.hidden=name!==id;});
+ ["ordersPanel","productsPanel","deliveryPanel","couponsPanel","promotionsPanel","supportPanel","reviewsPanel","businessPanel","faqsPanel","articlesPanel","tradeInsPanel","warrantyPanel","priceAlertsPanel","bundlesPanel"].forEach(name=>{const el=document.getElementById(name);if(el)el.hidden=name!==id;});
  if(id==="deliveryPanel")loadStoreDelivery();
  if(id==="couponsPanel")loadStoreCoupons();
  if(id==="promotionsPanel")loadStorePromotions();
@@ -15,6 +15,7 @@ function showStorePanel(id){
  if(id==="tradeInsPanel")loadAdminTradeIns();
  if(id==="warrantyPanel")loadAdminWarranty();
  if(id==="priceAlertsPanel")loadAdminPriceAlerts();
+ if(id==="bundlesPanel")loadAdminBundles();
 }
 document.getElementById("showDelivery")?.addEventListener("click",()=>showStorePanel("deliveryPanel"));
 document.getElementById("showCoupons")?.addEventListener("click",()=>showStorePanel("couponsPanel"));
@@ -182,4 +183,21 @@ document.getElementById("priceAlertAdminList")?.addEventListener("click",async e
  if(b.dataset.status==="notified"&&!confirm("Have you actually sent the requested notification?"))return;
  try{await api("/api/admin/price-alerts/"+b.dataset.priceAlert,{method:"PATCH",body:JSON.stringify({status:b.dataset.status})});await loadAdminPriceAlerts();}
  catch(err){alert(err.message);}
+});
+
+document.getElementById("showBundles")?.addEventListener("click",()=>showStorePanel("bundlesPanel"));
+async function loadAdminBundles(){
+ const box=document.getElementById("bundleAdminList");if(!box)return;
+ try{const d=await api("/api/admin/bundles");box.innerHTML=d.bundles.length?d.bundles.map(b=>'<article class="management-item"><div><b>'+extraEsc(b.title)+'</b><small>/'+extraEsc(b.slug)+' · Products '+(b.product_ids||[]).join(", ")+' · Discount ৳ '+Number(b.discount_bdt).toLocaleString("en-BD")+' · '+(b.is_published?"Published":"Draft")+'</small></div><button data-bundle-id="'+b.id+'" data-publish="'+(!b.is_published)+'">'+(b.is_published?"Unpublish":"Publish")+'</button></article>').join(""):'<div class="empty">No bundles created.</div>';}
+ catch(e){box.textContent=e.message;}
+}
+document.getElementById("bundleAdminForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();const f=e.currentTarget,d=new FormData(f),ids=String(d.get("product_ids")||"").split(",").map(v=>Number(v.trim())).filter(Boolean);
+ try{await api("/api/admin/bundles",{method:"POST",body:JSON.stringify({slug:d.get("slug"),title:d.get("title"),description:d.get("description"),discount_bdt:Number(d.get("discount_bdt")),product_ids:ids,is_published:d.get("is_published")==="on"})});f.reset();extraMessage("bundleAdminMessage","Bundle saved.");await loadAdminBundles();}
+ catch(err){extraMessage("bundleAdminMessage",err.message);}
+});
+document.getElementById("bundleAdminList")?.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-bundle-id]");if(!b)return;
+ try{await api("/api/admin/bundles/"+b.dataset.bundleId,{method:"PATCH",body:JSON.stringify({is_published:b.dataset.publish==="true"})});await loadAdminBundles();}
+ catch(err){extraMessage("bundleAdminMessage",err.message);}
 });
