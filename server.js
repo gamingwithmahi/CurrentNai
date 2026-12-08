@@ -121,7 +121,7 @@ app.get("/api/products", async (req, res, next) => {
   try {
     const result = await pool.query(
       `SELECT id, sku, slug, name, description, category, price_bdt,
-              compare_at_price_bdt, image_url, stock_quantity
+              compare_at_price_bdt, image_url, stock_quantity, specifications, variants, model_3d_url, video_url, warranty_months
          FROM products
         WHERE is_published = TRUE AND is_active = TRUE
         ORDER BY sort_order ASC, id DESC
@@ -547,7 +547,7 @@ app.get("/api/admin/products", adminLimiter, requireAdmin, async (req, res, next
   try {
     const result = await pool.query(
       `SELECT id, sku, slug, name, description, category, price_bdt,
-              compare_at_price_bdt, image_url, stock_quantity, is_published,
+              compare_at_price_bdt, image_url, stock_quantity, specifications, variants, model_3d_url, video_url, warranty_months, is_published,
               is_active, created_at, updated_at
          FROM products ORDER BY created_at DESC LIMIT 200`
     );
@@ -605,6 +605,40 @@ function validateProductInput(body, partial = false) {
     if (!Number.isSafeInteger(stock) || stock < 0 || stock > 1000000) return { error: "Enter a valid stock quantity." };
     fields.stock_quantity = stock;
   }
+  if (!partial || has("specifications")) {
+    let specs = body.specifications ?? {};
+    if (typeof specs === "string") { try { specs = JSON.parse(specs || "{}"); } catch { return { error: "Specifications must be valid JSON." }; } }
+    if (!specs || typeof specs !== "object" || Array.isArray(specs) || Object.keys(specs).length > 30) return { error: "Specifications must be an object with at most 30 entries." };
+    const clean = {};
+    for (const [key,value] of Object.entries(specs)) {
+      if (!safeText(key,60) || !["string","number","boolean"].includes(typeof value) || String(value).length > 300) return { error: "Each specification needs a short name and text value." };
+      clean[safeText(key,60)] = String(value).slice(0,300);
+    }
+    fields.specifications = clean;
+  }
+  if (!partial || has("variants")) {
+    let variants = body.variants ?? [];
+    if (typeof variants === "string") { try { variants = JSON.parse(variants || "[]"); } catch { return { error: "Variants must be valid JSON." }; } }
+    if (!Array.isArray(variants) || variants.length > 20) return { error: "Variants must be a list of at most 20 options." };
+    const clean = [];
+    for (const variant of variants) {
+      if (!variant || typeof variant !== "object" || !safeText(variant.name,60) || !Array.isArray(variant.options) || variant.options.length > 10 || variant.options.some(v => typeof v !== "string" || !safeText(v,60))) return { error: "Each variant needs a name and up to 10 options." };
+      clean.push({name:safeText(variant.name,60),options:variant.options.map(v=>safeText(v,60))});
+    }
+    fields.variants = clean;
+  }
+  for (const key of ["model_3d_url","video_url"]) {
+    if (!partial || has(key)) {
+      const value = safeText(body[key],1000);
+      if (value && !/^https:\/\//i.test(value)) return { error: key + " must use HTTPS." };
+      fields[key] = value;
+    }
+  }
+  if (!partial || has("warranty_months")) {
+    const months = Number(body.warranty_months ?? 0);
+    if (!Number.isSafeInteger(months) || months < 0 || months > 120) return { error: "Warranty months must be between 0 and 120." };
+    fields.warranty_months = months;
+  }
   if (!partial || has("is_published")) {
     if (typeof body.is_published !== "boolean") return { error: "Publication status must be true or false." };
     fields.is_published = body.is_published;
@@ -629,10 +663,10 @@ app.post("/api/admin/products", adminLimiter, requireAdmin, async (req, res, nex
     const result = await pool.query(
       `INSERT INTO products
         (sku, slug, name, description, category, price_bdt, compare_at_price_bdt,
-         image_url, stock_quantity, is_published, is_active)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE)
-       RETURNING id, sku, slug, name, price_bdt, stock_quantity, is_published`,
-      [p.sku,p.slug,p.name,p.description,p.category,p.price_bdt,p.compare_at_price_bdt,p.image_url,p.stock_quantity,p.is_published]
+         image_url, stock_quantity, specifications, variants, model_3d_url, video_url, warranty_months, is_published, is_active)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,TRUE)
+       RETURNING id, sku, slug, name, price_bdt, stock_quantity, specifications, variants, model_3d_url, video_url, warranty_months, is_published`,
+      [p.sku,p.slug,p.name,p.description,p.category,p.price_bdt,p.compare_at_price_bdt,p.image_url,p.stock_quantity,p.specifications,p.variants,p.model_3d_url,p.video_url,p.warranty_months,p.is_published]
     );
     return res.status(201).json({ product: result.rows[0] });
   } catch (error) {
@@ -653,7 +687,8 @@ app.patch("/api/admin/products/:id", adminLimiter, requireAdmin, async (req, res
   const columns = {
     sku: "sku", slug: "slug", name: "name", description: "description",
     category: "category", price_bdt: "price_bdt", compare_at_price_bdt: "compare_at_price_bdt",
-    image_url: "image_url", stock_quantity: "stock_quantity",
+    image_url: "image_url", stock_quantity: "stock_quantity", specifications:"specifications", variants:"variants",
+    model_3d_url:"model_3d_url", video_url:"video_url", warranty_months:"warranty_months",
     is_published: "is_published", is_active: "is_active"
   };
   try {
@@ -663,7 +698,7 @@ app.patch("/api/admin/products/:id", adminLimiter, requireAdmin, async (req, res
     const result = await pool.query(
       `UPDATE products SET ${assignments.join(", ")}, updated_at = NOW()
         WHERE id = $${values.length}
-        RETURNING id, sku, slug, name, price_bdt, stock_quantity, is_published, is_active`,
+        RETURNING id, sku, slug, name, price_bdt, stock_quantity, specifications, variants, model_3d_url, video_url, warranty_months, is_published, is_active`,
       values
     );
     if (!result.rowCount) return res.status(404).json({ error: "Product not found." });
