@@ -880,6 +880,41 @@ app.patch("/api/admin/articles/:id",adminLimiter,requireAdmin,async(req,res,next
   try{const r=await pool.query("UPDATE articles SET slug=$1,title=$2,excerpt=$3,content=$4,cover_image_url=$5,author_name=$6,is_published=$7,published_at=CASE WHEN $7 THEN COALESCE(published_at,NOW()) ELSE NULL END,updated_at=NOW() WHERE id=$8 RETURNING *",[slug,title,excerpt,content,image,author,published,id]);if(!r.rowCount)return res.status(404).json({error:"Article not found."});return res.json({article:r.rows[0]});}catch(error){if(error.code==="23505")return res.status(409).json({error:"That article slug already exists."});return next(error);}
 });
 
+app.post("/api/trade-in/requests",publicFormLimiter,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Trade-in applications are temporarily unavailable."});
+  if(!isAllowedBrowserOrigin(req)||req.get("sec-fetch-site")==="cross-site")return res.status(403).json({error:"Request origin could not be verified."});
+  const b=req.body||{},name=safeText(b.name,100),phone=normalizeBdPhone(b.phone),email=safeText(b.email,254).toLowerCase(),brand=safeText(b.brand,100),model=safeText(b.model,160),grade=safeText(b.condition_grade,20),accessories=safeText(b.accessories,500),notes=safeText(b.notes,2000);
+  if(safeText(b.website,120))return res.status(400).json({error:"Invalid submission."});
+  if(name.length<2||!phone||!validEmail(email)||brand.length<2||model.length<2||!["excellent","good","fair","poor"].includes(grade))return res.status(400).json({error:"Enter valid contact details and device information."});
+  try{const r=await pool.query("INSERT INTO trade_in_requests(customer_name,phone,email,brand,model,condition_grade,accessories,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,status,created_at",[name,phone,email,brand,model,grade,accessories,notes]);return res.status(201).json({request:r.rows[0],message:"Your trade-in request has been received. Final value requires physical inspection."});}catch(error){return next(error);}
+});
+app.post("/api/warranty/check",publicFormLimiter,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Warranty verification is temporarily unavailable."});
+  const serial=safeText(req.body&&req.body.serial_number,100),phone=normalizeBdPhone(req.body&&req.body.phone);
+  if(!serial||!phone)return res.status(400).json({error:"Enter the registered serial number and purchase phone."});
+  try{const r=await pool.query("SELECT w.warranty_start,w.warranty_end,w.service_center,p.name AS product_name FROM warranty_registry w LEFT JOIN products p ON p.id=w.product_id WHERE w.serial_number=$1 AND w.customer_phone=$2",[serial,phone]);if(!r.rowCount)return res.status(404).json({error:"No matching warranty record was found. Contact support if you believe this is an error."});const w=r.rows[0];return res.json({warranty:{product_name:w.product_name,warranty_start:w.warranty_start,warranty_end:w.warranty_end,service_center:w.service_center,status:new Date(w.warranty_end+"T23:59:59Z")>=new Date()?"active":"expired"}});}catch(error){return next(error);}
+});
+app.get("/api/admin/trade-in-requests",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT * FROM trade_in_requests ORDER BY created_at DESC LIMIT 100");return res.json({requests:r.rows});}catch(error){return next(error);}
+});
+app.patch("/api/admin/trade-in-requests/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id),b=req.body||{},status=safeText(b.status,20),quote=b.estimated_value_bdt===""||b.estimated_value_bdt==null?null:Number(b.estimated_value_bdt),note=safeText(b.admin_note,3000);
+  if(!Number.isSafeInteger(id)||id<1||!["new","reviewing","quote_sent","accepted","rejected","completed"].includes(status)||(quote!==null&&(!Number.isSafeInteger(quote)||quote<0||quote>10000000)))return res.status(400).json({error:"Enter a valid trade-in status and quote."});
+  try{const r=await pool.query("UPDATE trade_in_requests SET status=$1,estimated_value_bdt=$2,admin_note=$3,updated_at=NOW() WHERE id=$4 RETURNING id,status,estimated_value_bdt,admin_note",[status,quote,note,id]);if(!r.rowCount)return res.status(404).json({error:"Trade-in request not found."});return res.json({request:r.rows[0]});}catch(error){return next(error);}
+});
+app.get("/api/admin/warranty-registry",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT w.id,w.product_id,w.serial_number,w.customer_phone,w.warranty_start,w.warranty_end,w.service_center,w.notes,p.name AS product_name FROM warranty_registry w LEFT JOIN products p ON p.id=w.product_id ORDER BY w.created_at DESC LIMIT 200");return res.json({records:r.rows});}catch(error){return next(error);}
+});
+app.post("/api/admin/warranty-registry",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const b=req.body||{},serial=safeText(b.serial_number,100),phone=normalizeBdPhone(b.customer_phone),start=safeText(b.warranty_start,10),end=safeText(b.warranty_end,10),center=safeText(b.service_center,180),notes=safeText(b.notes,1000),productId=b.product_id?Number(b.product_id):null;
+  if(!serial||!phone||!/^\d{4}-\d{2}-\d{2}$/.test(start)||!/^\d{4}-\d{2}-\d{2}$/.test(end)||end<start||(productId!==null&&(!Number.isSafeInteger(productId)||productId<1)))return res.status(400).json({error:"Enter a serial number, registered phone and valid warranty dates."});
+  try{const r=await pool.query("INSERT INTO warranty_registry(product_id,serial_number,customer_phone,warranty_start,warranty_end,service_center,notes) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,serial_number,warranty_end",[productId,serial,phone,start,end,center,notes]);return res.status(201).json({record:r.rows[0]});}catch(error){if(error.code==="23505")return res.status(409).json({error:"That serial number is already registered."});return next(error);}
+});
+
 app.get("/api/admin/business-leads",adminLimiter,requireAdmin,async(req,res,next)=>{
   if(!pool)return res.status(503).json({error:"Database is unavailable."});
   try{const r=await pool.query("SELECT id,lead_type,name,phone,email,organization,details,status,admin_note,created_at FROM business_leads ORDER BY created_at DESC LIMIT 100");return res.json({leads:r.rows});}catch(error){return next(error);}
