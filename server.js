@@ -56,6 +56,7 @@ app.use(helmet({
       frameAncestors: ["'none'"],
       formAction: ["'self'"],
       scriptSrc: ["'self'", "https://ajax.googleapis.com"],
+      workerSrc: ["'self'", "blob:"],
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
       fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
       imgSrc: ["'self'", "data:", "https://images.unsplash.com", "https:"],
