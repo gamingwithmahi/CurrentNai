@@ -31,7 +31,8 @@ Never commit credentials, tokens, customer data, or production environment files
 ## Database setup
 
 1. Provision a dedicated PostgreSQL database for CurrentNai. Do not reuse another project's database.
-2. Add its connection string as the Render secret environment variable `DATABASE_URL`.
+2. Add the least-privilege application connection string as the Render secret environment variable `DATABASE_URL`.
+3. Keep the database-owner connection string separate as `MIGRATION_DATABASE_URL` only for a controlled migration run; never use the owner role as the public app connection.
 3. Set `PGSSL=true` only if the provider requires TLS for the selected connection.
 4. Run `npm run migrate` to apply all versioned migrations, including the order status audit trail.
 5. Add verified products through the future admin workflow. Products are unpublished by default.
