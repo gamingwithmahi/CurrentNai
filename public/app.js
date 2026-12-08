@@ -126,7 +126,21 @@ submitEcoForm("businessLeadForm","/api/business/leads","businessLeadResult",d=>O
 async function loadPublicCommunity(){
  const faq=document.getElementById("faqList"),articles=document.getElementById("articleList"),reviews=document.getElementById("reviewList");
  try{const r=await fetch("/api/faqs",{cache:"no-store"});if(r.ok){const d=await r.json();faq.innerHTML=d.faqs.length?d.faqs.map(f=>'<details class="faq-item"><summary>'+escapeEco(f.question)+'</summary><p>'+escapeEco(f.answer)+'</p></details>').join(""):'<p class="demo-note">No FAQs have been published yet.</p>';}}catch{}
- try{const r=await fetch("/api/articles",{cache:"no-store"});if(r.ok){const d=await r.json();articles.innerHTML=d.articles.length?d.articles.map(a=>'<article class="article-card">'+(a.cover_image_url&&/^https:\/\//i.test(a.cover_image_url)?'<img src="'+escapeEco(a.cover_image_url)+'" alt="" loading="lazy">':"")+'<div><small>'+escapeEco(a.author_name||"CurrentNai Editorial")+'</small><h3>'+escapeEco(a.title)+'</h3><p>'+escapeEco(a.excerpt)+'</p></div></article>').join(""):'<p class="demo-note">No buying guides have been published yet.</p>';}}catch{}
+ try{const r=await fetch("/api/articles",{cache:"no-store"});if(r.ok){const d=await r.json();articles.innerHTML=d.articles.length?d.articles.map(a=>'<article class="article-card" data-article-slug="'+escapeEco(a.slug)+'">'+(a.cover_image_url&&/^https:\/\//i.test(a.cover_image_url)?'<img src="'+escapeEco(a.cover_image_url)+'" alt="" loading="lazy">':"")+'<div><small>'+escapeEco(a.author_name||"CurrentNai Editorial")+'</small><h3>'+escapeEco(a.title)+'</h3><p>'+escapeEco(a.excerpt)+'</p></div></article>').join(""):'<p class="demo-note">No buying guides have been published yet.</p>';}}catch{}
  try{const r=await fetch("/api/reviews",{cache:"no-store"});if(r.ok){const d=await r.json();reviews.innerHTML=d.reviews.length?d.reviews.map(v=>'<article class="review-card"><div class="review-stars">'+("★".repeat(Number(v.rating)))+("☆".repeat(5-Number(v.rating)))+'</div><b>'+escapeEco(v.customer_name)+'</b>'+(v.verified_purchase?'<span class="verified-review">Verified purchase</span>':"")+'<p>'+escapeEco(v.review_text)+'</p></article>').join(""):'<p class="demo-note">No published reviews yet. You can be the first to share a review.</p>';}}catch{}
 }
 loadPublicCommunity();
+
+
+document.getElementById("articleList")?.addEventListener("click",async event=>{
+ const card=event.target.closest("[data-article-slug]");if(!card)return;
+ try{
+  const response=await fetch("/api/articles/"+encodeURIComponent(card.dataset.articleSlug),{cache:"no-store"});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||"Article unavailable.");
+  const a=data.article,content=document.getElementById("articleModalContent");
+  content.innerHTML='<span class="section-kicker">'+escapeEco(a.author_name)+'</span><h2>'+escapeEco(a.title)+'</h2><p class="article-date">'+(a.published_at?new Date(a.published_at).toLocaleDateString():"")+'</p>'+(a.cover_image_url&&/^https:\/\//i.test(a.cover_image_url)?'<img class="article-hero-image" src="'+escapeEco(a.cover_image_url)+'" alt="">':"")+'<div class="article-body">'+escapeEco(a.content).replace(/\n/g,"<br>")+'</div>';
+  const modal=document.getElementById("articleModal");modal.classList.add("open");modal.setAttribute("aria-hidden","false");
+ }catch(error){toast(error.message);}
+});
+document.getElementById("articleClose")?.addEventListener("click",()=>{const m=document.getElementById("articleModal");m.classList.remove("open");m.setAttribute("aria-hidden","true");});
+document.getElementById("articleModal")?.addEventListener("click",e=>{if(e.target.id==="articleModal"){e.currentTarget.classList.remove("open");e.currentTarget.setAttribute("aria-hidden","true");}});
