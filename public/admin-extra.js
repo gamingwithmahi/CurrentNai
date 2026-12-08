@@ -2,7 +2,7 @@
 const extraMessage=(id,message)=>{const el=document.getElementById(id);if(el)el.textContent=message;};
 const extraEsc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function showStorePanel(id){
- ["ordersPanel","productsPanel","deliveryPanel","couponsPanel","promotionsPanel","supportPanel","reviewsPanel","businessPanel"].forEach(name=>{const el=document.getElementById(name);if(el)el.hidden=name!==id;});
+ ["ordersPanel","productsPanel","deliveryPanel","couponsPanel","promotionsPanel","supportPanel","reviewsPanel","businessPanel","faqsPanel","articlesPanel"].forEach(name=>{const el=document.getElementById(name);if(el)el.hidden=name!==id;});
  if(id==="deliveryPanel")loadStoreDelivery();
  if(id==="couponsPanel")loadStoreCoupons();
  if(id==="promotionsPanel")loadStorePromotions();
@@ -10,6 +10,8 @@ function showStorePanel(id){
  if(id==="supportPanel")loadSupportRequests();
  if(id==="reviewsPanel")loadAdminReviews();
  if(id==="businessPanel")loadBusinessLeads();
+ if(id==="faqsPanel")loadAdminFaqs();
+ if(id==="articlesPanel")loadAdminArticles();
 }
 document.getElementById("showDelivery")?.addEventListener("click",()=>showStorePanel("deliveryPanel"));
 document.getElementById("showCoupons")?.addEventListener("click",()=>showStorePanel("couponsPanel"));
@@ -104,4 +106,38 @@ document.getElementById("businessList")?.addEventListener("click",async e=>{
  const b=e.target.closest("[data-lead-save]");if(!b)return;const id=b.dataset.leadSave,status=document.querySelector('[data-lead-status="'+id+'"]').value;
  try{await api("/api/admin/business-leads/"+id,{method:"PATCH",body:JSON.stringify({status,admin_note:""})});await loadBusinessLeads();}
  catch(error){alert(error.message);}
+});
+
+
+document.getElementById("showFaqs")?.addEventListener("click",()=>showStorePanel("faqsPanel"));
+document.getElementById("showArticles")?.addEventListener("click",()=>showStorePanel("articlesPanel"));
+async function loadAdminFaqs(){
+ const box=document.getElementById("faqAdminList");if(!box)return;
+ try{const d=await api("/api/admin/faqs");box.innerHTML=d.faqs.length?d.faqs.map(f=>'<article class="management-item"><div><b>'+extraEsc(f.question)+'</b><small>'+extraEsc(f.category)+' · '+(f.is_published?"Published":"Draft")+'</small><p>'+extraEsc(f.answer)+'</p></div><button data-faq-id="'+f.id+'" data-publish="'+(!f.is_published)+'">'+(f.is_published?"Unpublish":"Publish")+'</button></article>').join(""):'<div class="empty">No FAQs added.</div>';}
+ catch(e){box.textContent=e.message;}
+}
+document.getElementById("faqAdminForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();const f=e.currentTarget,d=new FormData(f);
+ try{await api("/api/admin/faqs",{method:"POST",body:JSON.stringify({category:d.get("category"),sort_order:Number(d.get("sort_order")),question:d.get("question"),answer:d.get("answer"),is_published:d.get("is_published")==="on"})});f.reset();extraMessage("faqAdminMessage","FAQ saved.");await loadAdminFaqs();}
+ catch(err){extraMessage("faqAdminMessage",err.message);}
+});
+document.getElementById("faqAdminList")?.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-faq-id]");if(!b)return;
+ try{const d=await api("/api/admin/faqs"),f=d.faqs.find(x=>String(x.id)===b.dataset.faqId);if(!f)return;await api("/api/admin/faqs/"+f.id,{method:"PATCH",body:JSON.stringify({...f,is_published:b.dataset.publish==="true"})});await loadAdminFaqs();}
+ catch(err){extraMessage("faqAdminMessage",err.message);}
+});
+async function loadAdminArticles(){
+ const box=document.getElementById("articleAdminList");if(!box)return;
+ try{const d=await api("/api/admin/articles");box.innerHTML=d.articles.length?d.articles.map(a=>'<article class="management-item"><div><b>'+extraEsc(a.title)+'</b><small>/'+extraEsc(a.slug)+' · '+(a.is_published?"Published":"Draft")+'</small><p>'+extraEsc(a.excerpt)+'</p></div><button data-article-id="'+a.id+'" data-publish="'+(!a.is_published)+'">'+(a.is_published?"Unpublish":"Publish")+'</button></article>').join(""):'<div class="empty">No articles created.</div>';}
+ catch(e){box.textContent=e.message;}
+}
+document.getElementById("articleAdminForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();const f=e.currentTarget,d=new FormData(f);
+ try{await api("/api/admin/articles",{method:"POST",body:JSON.stringify({slug:d.get("slug"),title:d.get("title"),author_name:d.get("author_name"),cover_image_url:d.get("cover_image_url"),excerpt:d.get("excerpt"),content:d.get("content"),is_published:d.get("is_published")==="on"})});f.reset();extraMessage("articleAdminMessage","Article saved.");await loadAdminArticles();}
+ catch(err){extraMessage("articleAdminMessage",err.message);}
+});
+document.getElementById("articleAdminList")?.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-article-id]");if(!b)return;
+ try{const d=await api("/api/admin/articles"),a=d.articles.find(x=>String(x.id)===b.dataset.articleId);if(!a)return;await api("/api/admin/articles/"+a.id,{method:"PATCH",body:JSON.stringify({...a,is_published:b.dataset.publish==="true"})});await loadAdminArticles();}
+ catch(err){extraMessage("articleAdminMessage",err.message);}
 });
