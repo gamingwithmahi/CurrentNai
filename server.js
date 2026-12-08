@@ -61,6 +61,7 @@ app.use(helmet({
       fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
       imgSrc: ["'self'", "data:", "https://images.unsplash.com", "https:"],
       connectSrc: ["'self'", "https:"],
+      mediaSrc: ["'self'", "https:", "blob:"],
       upgradeInsecureRequests: []
     }
   },
