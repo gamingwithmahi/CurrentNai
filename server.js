@@ -156,10 +156,13 @@ function isAllowedBrowserOrigin(req) {
 }
 
 app.post("/api/orders", orderLimiter, async (req, res, next) => {
-  if (!process.env.CHECKOUT_ENABLED || process.env.CHECKOUT_ENABLED !== "true") {
+  if (process.env.CHECKOUT_ENABLED !== "true") {
     return res.status(503).json({
       error: "Online order submission is not enabled yet. Please contact CurrentNai support."
     });
+  }
+  if (!/^\\d+$/.test(process.env.DELIVERY_FEE_BDT || "")) {
+    return res.status(503).json({ error: "Delivery pricing has not been configured." });
   }
   if (!pool) {
     return res.status(503).json({ error: "Order service is temporarily unavailable." });
@@ -261,6 +264,10 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
     for (const [productId, quantity] of quantities) {
       const product = byId.get(productId);
       await client.query(
+        "UPDATE products SET stock_quantity = stock_quantity - $1, updated_at = NOW() WHERE id = $2",
+        [quantity, productId]
+      );
+      await client.query(
         `INSERT INTO order_items (order_id, product_id, product_name, unit_price_bdt, quantity)
          VALUES ((SELECT id FROM orders WHERE order_number = $1), $2, $3, $4, $5)`,
         [orderNumber, productId, product.name, product.price_bdt, quantity]
@@ -310,19 +317,21 @@ app.use((error, req, res, next) => {
   });
 });
 
-const server = app.listen(PORT, "0.0.0.0", () => {
-  console.log("CurrentNai application listening on port " + PORT);
-});
-
-async function shutdown(signal) {
-  console.log("Received " + signal + "; shutting down CurrentNai.");
-  server.close(async () => {
-    if (pool) await pool.end().catch(() => {});
-    process.exit(0);
+if (require.main === module) {
+  const server = app.listen(PORT, "0.0.0.0", () => {
+    console.log("CurrentNai application listening on port " + PORT);
   });
-  setTimeout(() => process.exit(1), 10000).unref();
+
+  async function shutdown(signal) {
+    console.log("Received " + signal + "; shutting down CurrentNai.");
+    server.close(async () => {
+      if (pool) await pool.end().catch(() => {});
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10000).unref();
+  }
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
 }
-process.on("SIGTERM", () => shutdown("SIGTERM"));
-process.on("SIGINT", () => shutdown("SIGINT"));
 
 module.exports = { app, normalizeBdPhone };
