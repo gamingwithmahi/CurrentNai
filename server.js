@@ -499,7 +499,7 @@ app.get("/api/admin/orders", adminLimiter, requireAdmin, async (req, res, next) 
     const result = await pool.query(
       `SELECT o.id, o.order_number, o.customer_name, o.phone, o.delivery_address,
               o.district, o.payment_method, o.payment_status, o.status,
-              o.subtotal_bdt, o.delivery_fee_bdt, o.discount_bdt, o.total_bdt, o.courier_name, o.courier_tracking_code, o.courier_tracking_url, o.gift_wrap_requested, o.gift_message, o.created_at,
+              o.subtotal_bdt, o.delivery_fee_bdt, o.discount_bdt, o.total_bdt, o.courier_name, o.courier_tracking_code, o.courier_tracking_url, o.gift_wrap_requested, o.gift_message, o.gift_wrap_fee_bdt, o.created_at,
               COALESCE(json_agg(json_build_object(
                 'product_name', oi.product_name,
                 'unit_price_bdt', oi.unit_price_bdt,
