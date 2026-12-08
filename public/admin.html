@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#080e1b">
+<title>CurrentNai · Order Control</title>
+<link rel="stylesheet" href="/styles.css">
+<style>
+.admin-wrap{max-width:1180px;margin:42px auto;padding:0 22px}.admin-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.admin-head h1{font:800 30px Manrope, sans-serif;color:#f4f0e7}.admin-head p{color:#aab3c1}.admin-panel{background:#101a2a;border:1px solid #29384d;border-radius:16px;padding:22px;margin:20px 0}.admin-login{display:flex;gap:10px;flex-wrap:wrap}.admin-login input{flex:1;min-width:220px;background:#080e1b;border:1px solid #35465f;color:#fff;border-radius:9px;padding:13px}.admin-btn{border:1px solid #b89b61;background:#c9ad78;color:#111827;padding:11px 16px;border-radius:9px;font-weight:800;cursor:pointer}.admin-btn.secondary{background:transparent;color:#e7d6b4}.admin-controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.admin-controls select{background:#080e1b;color:#fff;border:1px solid #35465f;padding:11px;border-radius:9px}.order-list{display:grid;gap:14px}.order-card{border:1px solid #2b3b52;border-radius:13px;padding:17px;background:#0c1523}.order-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.order-top h3{color:#f2e6ce;margin:0 0 7px}.order-meta,.order-customer{color:#bdc7d5;font-size:13px;line-height:1.7}.order-items{border-top:1px solid #2b3b52;border-bottom:1px solid #2b3b52;padding:10px 0;margin:12px 0;color:#e1e6ed;font-size:13px}.order-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.order-actions button{border:1px solid #60738c;color:#e9edf3;background:#17253a;border-radius:8px;padding:8px 11px;cursor:pointer}.order-actions button.cancel{border-color:#9a5262;color:#ffb5c0}.status-pill{display:inline-block;padding:5px 9px;border-radius:30px;background:#243650;color:#e5d2a9;font-size:11px;font-weight:800}.admin-message{color:#e4d4b7;margin:10px 0}.empty{color:#aab3c1;text-align:center;padding:35px}.admin-foot{color:#8895a6;font-size:12px;margin:25px 0}
+</style>
+</head>
+<body>
+<header class="header wrap"><a class="brand" href="/"><span class="brandmark">C<span>N</span></span><span class="brandtext">Current<span>Nai.</span><small>ORDER CONTROL WORKSPACE</small></span></a><a class="shop-pill" href="/">Back to store ↗</a></header>
+<main class="admin-wrap">
+<div class="admin-head"><div><span class="section-kicker">PRIVATE OPERATIONS</span><h1>Order Control Workspace</h1><p>Review COD orders, update fulfilment status and manage customer requests.</p></div><span class="status-pill">ADMIN ACCESS</span></div>
+<section class="admin-panel" id="loginPanel"><h2>Secure admin access</h2><p class="order-meta">Enter the private Admin API Key configured in Render. It is kept only for this browser session.</p><form class="admin-login" id="loginForm"><input id="adminKey" type="password" minlength="32" autocomplete="current-password" placeholder="Admin API key" required><button class="admin-btn">Unlock workspace</button></form><p id="loginMessage" class="admin-message" role="status"></p></section>
+<section class="admin-panel" id="ordersPanel" hidden><div class="admin-controls"><select id="statusFilter"><option value="">All statuses</option><option value="pending_review">Pending review</option><option value="confirmed">Confirmed</option><option value="processing">Processing</option><option value="shipped">Shipped</option><option value="delivered">Delivered</option><option value="cancelled">Cancelled</option></select><button class="admin-btn" id="refreshOrders">Refresh orders</button><button class="admin-btn secondary" id="logoutAdmin">Lock workspace</button><span id="orderCount" class="order-meta"></span></div><p id="ordersMessage" class="admin-message" role="status"></p><div class="order-list" id="orderList"><div class="empty">Loading orders…</div></div></section>
+<p class="admin-foot">Customer contact details are confidential. Use only for fulfilling CurrentNai orders. Never share screenshots containing customer information.</p>
+</main>
+<script src="/admin.js"></script>
+</body></html>

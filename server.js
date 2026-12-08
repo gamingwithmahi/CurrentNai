@@ -291,6 +291,139 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
   }
 });
 
+
+function adminAuthorized(req) {
+  const configured = process.env.ADMIN_API_KEY || "";
+  const supplied = req.get("x-admin-key") || "";
+  if (configured.length < 32 || supplied.length !== configured.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(configured), Buffer.from(supplied));
+}
+
+function requireAdmin(req, res, next) {
+  if (!process.env.ADMIN_API_KEY || process.env.ADMIN_API_KEY.length < 32) {
+    return res.status(503).json({ error: "Admin access is not configured." });
+  }
+  if (!adminAuthorized(req)) return res.status(401).json({ error: "Admin authentication required." });
+  next();
+}
+
+const adminLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Admin request limit reached. Try again later." }
+});
+
+app.post("/api/orders/track", orderLimiter, async (req, res, next) => {
+  if (!pool) return res.status(503).json({ error: "Tracking is temporarily unavailable." });
+  const orderNumber = safeText(req.body && req.body.orderNumber, 40).toUpperCase();
+  const phone = normalizeBdPhone(req.body && req.body.phone);
+  if (!/^CN-\d{8}-[A-F0-9]{6}$/.test(orderNumber) || !phone) {
+    return res.status(400).json({ error: "Enter a valid order reference and phone number." });
+  }
+  try {
+    const result = await pool.query(
+      `SELECT order_number, status, payment_status, created_at, updated_at
+         FROM orders WHERE order_number = $1 AND phone = $2`,
+      [orderNumber, phone]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: "We could not verify that order. Check your details." });
+    return res.json({ order: result.rows[0] });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/admin/orders", adminLimiter, requireAdmin, async (req, res, next) => {
+  if (!pool) return res.status(503).json({ error: "Order database is unavailable." });
+  const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 30));
+  const status = safeText(req.query.status, 30);
+  if (status && !["pending_review", "confirmed", "processing", "shipped", "delivered", "cancelled"].includes(status)) {
+    return res.status(400).json({ error: "Invalid order status filter." });
+  }
+  try {
+    const result = await pool.query(
+      `SELECT o.id, o.order_number, o.customer_name, o.phone, o.delivery_address,
+              o.district, o.payment_method, o.payment_status, o.status,
+              o.subtotal_bdt, o.delivery_fee_bdt, o.total_bdt, o.created_at,
+              COALESCE(json_agg(json_build_object(
+                'product_name', oi.product_name,
+                'unit_price_bdt', oi.unit_price_bdt,
+                'quantity', oi.quantity
+              )) FILTER (WHERE oi.id IS NOT NULL), '[]'::json) AS items
+         FROM orders o
+         LEFT JOIN order_items oi ON oi.order_id = o.id
+        WHERE ($1 = '' OR o.status = $1)
+        GROUP BY o.id
+        ORDER BY o.created_at DESC
+        LIMIT $2`,
+      [status, limit]
+    );
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({ orders: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.patch("/api/admin/orders/:orderNumber/status", adminLimiter, requireAdmin, async (req, res, next) => {
+  if (!pool) return res.status(503).json({ error: "Order database is unavailable." });
+  const orderNumber = safeText(req.params.orderNumber, 40).toUpperCase();
+  const nextStatus = safeText(req.body && req.body.status, 30);
+  const transitions = {
+    pending_review: ["confirmed", "cancelled"],
+    confirmed: ["processing", "cancelled"],
+    processing: ["shipped", "cancelled"],
+    shipped: ["delivered"],
+    delivered: [],
+    cancelled: []
+  };
+  if (!/^CN-\d{8}-[A-F0-9]{6}$/.test(orderNumber) || !Object.hasOwn(transitions, nextStatus)) {
+    return res.status(400).json({ error: "Invalid order status update." });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const found = await client.query(
+      "SELECT id, status FROM orders WHERE order_number = $1 FOR UPDATE",
+      [orderNumber]
+    );
+    if (!found.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Order not found." });
+    }
+    const currentStatus = found.rows[0].status;
+    if (!transitions[currentStatus] || !transitions[currentStatus].includes(nextStatus)) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "That order status transition is not allowed." });
+    }
+    if (nextStatus === "cancelled") {
+      await client.query(
+        `UPDATE products p
+            SET stock_quantity = p.stock_quantity + oi.quantity,
+                updated_at = NOW()
+           FROM order_items oi
+          WHERE oi.order_id = $1 AND p.id = oi.product_id`,
+        [found.rows[0].id]
+      );
+    }
+    const updated = await client.query(
+      `UPDATE orders SET status = $1, updated_at = NOW()
+        WHERE id = $2
+        RETURNING order_number, status, payment_status, total_bdt, updated_at`,
+      [nextStatus, found.rows[0].id]
+    );
+    await client.query("COMMIT");
+    return res.json({ order: updated.rows[0] });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    return next(error);
+  } finally {
+    client.release();
+  }
+});
+
 app.use(express.static(ROOT, {
   index: "index.html",
   etag: true,
