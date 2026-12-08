@@ -2,7 +2,7 @@
 const extraMessage=(id,message)=>{const el=document.getElementById(id);if(el)el.textContent=message;};
 const extraEsc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function showStorePanel(id){
- ["ordersPanel","productsPanel","deliveryPanel","couponsPanel","promotionsPanel","supportPanel","reviewsPanel","businessPanel","faqsPanel","articlesPanel","tradeInsPanel","warrantyPanel"].forEach(name=>{const el=document.getElementById(name);if(el)el.hidden=name!==id;});
+ ["ordersPanel","productsPanel","deliveryPanel","couponsPanel","promotionsPanel","supportPanel","reviewsPanel","businessPanel","faqsPanel","articlesPanel","tradeInsPanel","warrantyPanel","priceAlertsPanel"].forEach(name=>{const el=document.getElementById(name);if(el)el.hidden=name!==id;});
  if(id==="deliveryPanel")loadStoreDelivery();
  if(id==="couponsPanel")loadStoreCoupons();
  if(id==="promotionsPanel")loadStorePromotions();
@@ -14,6 +14,7 @@ function showStorePanel(id){
  if(id==="articlesPanel")loadAdminArticles();
  if(id==="tradeInsPanel")loadAdminTradeIns();
  if(id==="warrantyPanel")loadAdminWarranty();
+ if(id==="priceAlertsPanel")loadAdminPriceAlerts();
 }
 document.getElementById("showDelivery")?.addEventListener("click",()=>showStorePanel("deliveryPanel"));
 document.getElementById("showCoupons")?.addEventListener("click",()=>showStorePanel("couponsPanel"));
@@ -167,4 +168,18 @@ document.getElementById("warrantyAdminForm")?.addEventListener("submit",async e=
  e.preventDefault();const f=e.currentTarget,d=new FormData(f);
  try{await api("/api/admin/warranty-registry",{method:"POST",body:JSON.stringify({product_id:d.get("product_id")||null,serial_number:d.get("serial_number"),customer_phone:d.get("customer_phone"),warranty_start:d.get("warranty_start"),warranty_end:d.get("warranty_end"),service_center:d.get("service_center"),notes:d.get("notes")})});f.reset();extraMessage("warrantyAdminMessage","Warranty record registered.");await loadAdminWarranty();}
  catch(err){extraMessage("warrantyAdminMessage",err.message);}
+});
+
+document.getElementById("showPriceAlerts")?.addEventListener("click",()=>showStorePanel("priceAlertsPanel"));
+document.getElementById("refreshPriceAlerts")?.addEventListener("click",loadAdminPriceAlerts);
+async function loadAdminPriceAlerts(){
+ const box=document.getElementById("priceAlertAdminList");if(!box)return;
+ try{const d=await api("/api/admin/price-alerts");box.innerHTML=d.alerts.length?d.alerts.map(a=>'<article class="management-item"><div><b>'+extraEsc(a.product_name)+' · ৳ '+Number(a.price_bdt).toLocaleString("en-BD")+'</b><small>'+extraEsc(a.phone)+' · '+extraEsc(a.email)+' · target '+(a.target_price_bdt==null?"Any":"৳ "+Number(a.target_price_bdt).toLocaleString("en-BD"))+' · SMS consent '+(a.consent_sms?"Yes":"No")+' · Email consent '+(a.consent_email?"Yes":"No")+'</small><small>Status: '+extraEsc(a.status)+'</small></div><button data-price-alert="'+a.id+'" data-status="'+(a.status==="active"?"notified":"active")+'">'+(a.status==="active"?"Mark notified":"Re-activate")+'</button></article>').join(""):'<div class="empty">No price alert requests yet.</div>';}
+ catch(e){box.textContent=e.message;}
+}
+document.getElementById("priceAlertAdminList")?.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-price-alert]");if(!b)return;
+ if(b.dataset.status==="notified"&&!confirm("Have you actually sent the requested notification?"))return;
+ try{await api("/api/admin/price-alerts/"+b.dataset.priceAlert,{method:"PATCH",body:JSON.stringify({status:b.dataset.status})});await loadAdminPriceAlerts();}
+ catch(err){alert(err.message);}
 });
