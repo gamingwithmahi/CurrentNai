@@ -87,6 +87,11 @@ const orderLimiter = rateLimit({
   message: { error: "Order attempts temporarily limited. Please try again later." }
 });
 
+app.get("/customer-auth-config.js",(req,res)=>{
+  res.type("application/javascript");
+  res.setHeader("Cache-Control","no-store");
+  res.send("window.CURRENTNAI_AUTH_URL="+JSON.stringify(process.env.NEON_AUTH_BASE_URL||"")+";window.CURRENTNAI_DATA_API_URL="+JSON.stringify(process.env.NEON_DATA_API_URL||"")+";");
+});
 app.get(["/health", "/api/health"], async (req, res) => {
   if (!pool) {
     return res.status(200).json({
