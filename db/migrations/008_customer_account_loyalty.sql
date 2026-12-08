@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS customer_profiles (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE UNIQUE INDEX IF NOT EXISTS customer_profiles_verified_phone_unique ON customer_profiles(phone) WHERE phone<>'' AND phone_verified_at IS NOT NULL;
 CREATE TABLE IF NOT EXISTS customer_addresses (
   id BIGSERIAL PRIMARY KEY,
   user_id UUID NOT NULL REFERENCES customer_profiles(user_id) ON DELETE CASCADE,
@@ -52,6 +53,10 @@ ALTER TABLE customer_addresses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE loyalty_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE loyalty_ledger ENABLE ROW LEVEL SECURITY;
 
+REVOKE INSERT,UPDATE ON customer_profiles FROM authenticated;
+GRANT INSERT (user_id,email,full_name,phone), UPDATE (email,full_name) ON customer_profiles TO authenticated;
+REVOKE INSERT,UPDATE,DELETE ON loyalty_accounts,loyalty_ledger FROM authenticated;
+GRANT SELECT ON loyalty_accounts,loyalty_ledger TO authenticated;
 DROP POLICY IF EXISTS customer_profiles_self ON customer_profiles;
 CREATE POLICY customer_profiles_self ON customer_profiles
   FOR ALL TO authenticated USING (user_id=auth.uid()) WITH CHECK (user_id=auth.uid());
@@ -66,7 +71,7 @@ CREATE POLICY loyalty_ledger_self ON loyalty_ledger
   FOR SELECT TO authenticated USING (user_id=auth.uid());
 
 CREATE OR REPLACE FUNCTION award_customer_loyalty_points()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $
 DECLARE rate INTEGER; awarded INTEGER;
 BEGIN
   IF NEW.status='delivered' AND OLD.status IS DISTINCT FROM 'delivered' THEN
@@ -74,10 +79,6 @@ BEGIN
     IF COALESCE(rate,0)>0 THEN
       SELECT FLOOR(NEW.total_bdt/100.0)*rate INTO awarded;
       IF awarded>0 THEN
-        INSERT INTO customer_profiles(user_id,email,full_name,phone)
-        SELECT user_id,email,full_name,phone FROM customer_profiles
-        WHERE phone=NEW.phone AND phone_verified_at IS NOT NULL
-        ON CONFLICT(user_id) DO NOTHING;
         INSERT INTO loyalty_accounts(user_id,points_balance)
         SELECT user_id,awarded FROM customer_profiles
         WHERE phone=NEW.phone AND phone_verified_at IS NOT NULL
