@@ -4,7 +4,7 @@ let adminKey = "";
 let productCache = [];
 function esc(value){return String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 async function api(path,options={}) {
-  const response=await fetch(path,{...options,headers:{"Content-Type":"application/json","X-Admin-Key":adminKey,...(options.headers||{})},cache:"no-store"});
+  const response=await fetch(path,{...options,credentials:"same-origin",headers:{"Content-Type":"application/json",...(adminKey?{"X-Admin-Key":adminKey}:{}),...(options.headers||{})},cache:"no-store"});
   const data=await response.json().catch(()=>({error:"Unexpected server response."}));
   if(!response.ok) throw new Error(data.error||"Request failed.");
   return data;
@@ -29,13 +29,16 @@ async function loadOrders(){
  }catch(e){setMessage("ordersMessage",e.message);$("orderList").innerHTML='<div class="empty">Unable to load orders.</div>';}
 }
 $("loginForm").addEventListener("submit",async e=>{
- e.preventDefault();adminKey=$("adminKey").value;
- try{await api("/api/admin/orders?limit=1");sessionStorage.setItem("cn-admin-key",adminKey);$("loginPanel").hidden=true;$("ordersPanel").hidden=false;await loadOrders();}
- catch(err){adminKey="";$("adminKey").value="";setMessage("loginMessage",err.message);}
+ e.preventDefault();
+ try{
+  await api("/api/admin/login",{method:"POST",body:JSON.stringify({username:$("adminUsername").value,password:$("adminPassword").value})});
+  await api("/api/admin/orders?limit=1");
+  $("adminPassword").value="";$("loginPanel").hidden=true;$("ordersPanel").hidden=false;await loadOrders();
+ }catch(err){$("adminPassword").value="";setMessage("loginMessage",err.message);}
 });
 $("refreshOrders").addEventListener("click",loadOrders);
 $("statusFilter").addEventListener("change",loadOrders);
-$("logoutAdmin").addEventListener("click",()=>{adminKey="";sessionStorage.removeItem("cn-admin-key");$("ordersPanel").hidden=true;$("loginPanel").hidden=false;$("adminKey").value="";});
+$("logoutAdmin").addEventListener("click",async()=>{try{await api("/api/admin/logout",{method:"POST",body:"{}"});}catch{}adminKey="";sessionStorage.removeItem("cn-admin-key");$("ordersPanel").hidden=true;$("loginPanel").hidden=false;$("adminPassword").value="";});
 $("orderList").addEventListener("click",async e=>{
  const btn=e.target.closest("button[data-order][data-status]");if(!btn)return;
  if(btn.dataset.status==="cancelled"&&!confirm("Cancel this order and restore its stock?"))return;
@@ -73,5 +76,4 @@ $("productList").addEventListener("click",async e=>{
  catch(err){$("productMessage").textContent=err.message;}
 });
 
-const restored=sessionStorage.getItem("cn-admin-key");
-if(restored){adminKey=restored;api("/api/admin/orders?limit=1").then(()=>{$("loginPanel").hidden=true;$("ordersPanel").hidden=false;loadOrders();}).catch(()=>{adminKey="";sessionStorage.removeItem("cn-admin-key");});}
+api("/api/admin/orders?limit=1").then(()=>{$("loginPanel").hidden=true;$("ordersPanel").hidden=false;loadOrders();}).catch(()=>{});
