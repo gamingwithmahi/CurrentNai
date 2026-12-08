@@ -1052,6 +1052,20 @@ app.patch("/api/admin/promotions/:id",adminLimiter,requireAdmin,async(req,res,ne
   const v=validatePromotion(req.body||{});if(v.error)return res.status(400).json({error:v.error});const f=v.fields;
   try{const r=await pool.query("UPDATE promotions SET title=$1,body=$2,image_url=$3,cta_label=$4,cta_url=$5,starts_at=$6,ends_at=$7,is_active=$8,priority=$9,updated_at=NOW() WHERE id=$10 RETURNING *",[f.title,f.bodyText,f.image,f.ctaLabel,f.ctaUrl,f.starts,f.ends,f.active,f.priority,id]);if(!r.rowCount)return res.status(404).json({error:"Promotion not found."});return res.json({promotion:r.rows[0]});}catch(error){return next(error);}
 });
+app.post("/api/admin/uploads/image",adminLimiter,requireAdmin,express.raw({type:["image/jpeg","image/png","image/webp"],limit:"5mb"}),async(req,res)=>{
+  const mime=String(req.get("content-type")||"").split(";")[0].toLowerCase(),file=Buffer.isBuffer(req.body)?req.body:Buffer.alloc(0);
+  if(!["image/jpeg","image/png","image/webp"].includes(mime)||file.length<16||file.length>5*1024*1024)return res.status(400).json({error:"Choose a JPG, PNG or WebP image up to 5 MB."});
+  const validMagic=mime==="image/jpeg"?file[0]===0xff&&file[1]===0xd8&&file[2]===0xff:mime==="image/png"?file.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):file.toString("ascii",0,4)==="RIFF"&&file.toString("ascii",8,12)==="WEBP";
+  if(!validMagic)return res.status(400).json({error:"The file content does not match its image type."});
+  if(!imageStorageReady())return res.status(503).json({error:"Image storage credentials are not connected to the live service yet."});
+  const extensions={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"},key="products/"+crypto.randomUUID()+"."+extensions[mime];
+  try{
+    const {PutObjectCommand}=require("@aws-sdk/client-s3");
+    await getImageS3Client().send(new PutObjectCommand({Bucket:IMAGE_BUCKET,Key:key,Body:file,ContentType:mime,ContentLength:file.length,CacheControl:"public, max-age=31536000, immutable"}));
+    const endpoint=new URL(process.env.AWS_ENDPOINT_URL_S3);endpoint.pathname=endpoint.pathname.replace(/\/$/,"")+"/"+IMAGE_BUCKET+"/"+key.split("/").map(encodeURIComponent).join("/");
+    return res.status(201).json({publicUrl:endpoint.toString(),key});
+  }catch(error){console.error(JSON.stringify({event:"image_upload_failed",code:error.code||"unknown"}));return res.status(503).json({error:"Could not store the product image."});}
+});
 app.post("/api/admin/uploads/presign",adminLimiter,requireAdmin,async(req,res)=>{
   const mime=safeText(req.body&&req.body.content_type,40).toLowerCase(),size=Number(req.body&&req.body.size);
   const extensions={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
