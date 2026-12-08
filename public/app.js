@@ -29,7 +29,13 @@ function showProduct(card){
  openModal("productModal");
  if(card.dataset.productId){fetch("/api/reviews?product_id="+encodeURIComponent(card.dataset.productId),{cache:"no-store"}).then(r=>r.ok?r.json():{reviews:[]}).then(d=>{const el=document.getElementById("productReviewSnippets");if(!el)return;const rows=(d.reviews||[]).slice(0,3);el.innerHTML=rows.length?rows.map(x=>'<p><b>'+escapeEco(x.customer_name)+'</b> · '+("★".repeat(Number(x.rating)))+(x.verified_purchase?' <small>Verified purchase</small>':"")+'<br>'+escapeEco(x.review_text)+'</p>').join(""):"No published reviews for this product yet.";}).catch(()=>{});}
 }
-function renderCompare(){const selected=cards.filter(c=>compared.includes(c.dataset.name));document.getElementById("compareContent").innerHTML=selected.length?'<table class="compare-table"><tr><th>Feature</th>'+selected.map(c=>'<th>'+c.dataset.name+'</th>').join("")+'</tr><tr><td>Price</td>'+selected.map(c=>'<td>'+money(priceOf(c))+'</td>').join("")+'</tr><tr><td>Category</td>'+selected.map(c=>'<td>'+c.dataset.category+'</td>').join("")+'</tr><tr><td>Listing status</td>'+selected.map(()=>'<td>Preview listing</td>').join("")+'</tr></table><p class="demo-note">Full verified technical specification comparison will populate as product data is confirmed.</p>':'Choose products using the Compare control on product cards.'}
+function renderCompare(){
+ const selected=cards.filter(c=>compared.includes(c.dataset.name));
+ if(!selected.length){document.getElementById("compareContent").textContent="Choose products using the Compare control on product cards.";return;}
+ const specs=selected.map(c=>{try{return JSON.parse(c.dataset.specs||"{}");}catch{return {};}}),keys=[...new Set(specs.flatMap(x=>Object.keys(x)))];
+ const rows='<tr><td>Price</td>'+selected.map(c=>'<td>'+money(priceOf(c))+'</td>').join("")+'</tr><tr><td>Category</td>'+selected.map(c=>'<td>'+escapeEco(c.dataset.category)+'</td>').join("")+'</tr>'+keys.map(k=>'<tr><td>'+escapeEco(k)+'</td>'+specs.map(x=>'<td>'+escapeEco(x[k]??"—")+'</td>').join("")+'</tr>').join("");
+ document.getElementById("compareContent").innerHTML='<table class="compare-table"><tr><th>Feature</th>'+selected.map(c=>'<th>'+escapeEco(c.dataset.name)+'</th>').join("")+'</tr>'+rows+'</table><p class="demo-note">Comparison uses product specifications entered by the store. Missing specifications are shown as —.</p>';
+}
 function bindCardHandlers(){
  cards.forEach(card=>{
   card.querySelector(".add-cart")?.addEventListener("click",()=>addCart(card));
