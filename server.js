@@ -445,10 +445,10 @@ app.get("/api/admin/products", adminLimiter, requireAdmin, async (req, res, next
   if (!pool) return res.status(503).json({ error: "Product database is unavailable." });
   try {
     const result = await pool.query(
-      \`SELECT id, sku, slug, name, description, category, price_bdt,
+      `SELECT id, sku, slug, name, description, category, price_bdt,
               compare_at_price_bdt, image_url, stock_quantity, is_published,
               is_active, created_at, updated_at
-         FROM products ORDER BY created_at DESC LIMIT 200\`
+         FROM products ORDER BY created_at DESC LIMIT 200`
     );
     res.setHeader("Cache-Control", "no-store");
     return res.json({ products: result.rows });
@@ -526,11 +526,11 @@ app.post("/api/admin/products", adminLimiter, requireAdmin, async (req, res, nex
   const p = validated.fields;
   try {
     const result = await pool.query(
-      \`INSERT INTO products
+      `INSERT INTO products
         (sku, slug, name, description, category, price_bdt, compare_at_price_bdt,
          image_url, stock_quantity, is_published, is_active)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE)
-       RETURNING id, sku, slug, name, price_bdt, stock_quantity, is_published\`,
+       RETURNING id, sku, slug, name, price_bdt, stock_quantity, is_published`,
       [p.sku,p.slug,p.name,p.description,p.category,p.price_bdt,p.compare_at_price_bdt,p.image_url,p.stock_quantity,p.is_published]
     );
     return res.status(201).json({ product: result.rows[0] });
@@ -560,9 +560,9 @@ app.patch("/api/admin/products/:id", adminLimiter, requireAdmin, async (req, res
     const assignments = keys.map((key, index) => columns[key] + " = $" + (index + 1));
     values.push(id);
     const result = await pool.query(
-      \`UPDATE products SET \${assignments.join(", ")}, updated_at = NOW()
-        WHERE id = $\${values.length}
-        RETURNING id, sku, slug, name, price_bdt, stock_quantity, is_published, is_active\`,
+      `UPDATE products SET ${assignments.join(", ")}, updated_at = NOW()
+        WHERE id = $${values.length}
+        RETURNING id, sku, slug, name, price_bdt, stock_quantity, is_published, is_active`,
       values
     );
     if (!result.rowCount) return res.status(404).json({ error: "Product not found." });
