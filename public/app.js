@@ -78,7 +78,10 @@ document.getElementById("trackingForm").addEventListener("submit",async e=>{
  e.preventDefault();const out=document.getElementById("trackingResult");out.textContent="Checking order…";
  try{const response=await fetch("/api/orders/track",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({orderNumber:document.getElementById("trackingRef").value.trim(),phone:document.getElementById("trackingPhone").value.trim()})});
  const data=await response.json();if(!response.ok)throw new Error(data.error||"Tracking unavailable.");
- const history=(data.events||[]).map(event=>event.to_status.replaceAll("_"," ")+" ("+new Date(event.created_at).toLocaleString()+")").join(" → ");out.textContent="Order "+data.order.order_number+" · Status: "+data.order.status.replaceAll("_"," ")+" · Payment: "+data.order.payment_status+" · Timeline: "+(history||"No status history yet");
+ const o=data.order,history=(data.events||[]).map(event=>event.to_status.replaceAll("_"," ")+" ("+new Date(event.created_at).toLocaleString()+")").join(" → ");
+ out.textContent="Order "+o.order_number+" · Status: "+o.status.replaceAll("_"," ")+" · Payment: "+o.payment_status+" · Timeline: "+(history||"No status history yet");
+ if(o.courier_name||o.courier_tracking_code){const courier=document.createElement("p");courier.textContent="Courier: "+(o.courier_name||"Assigned courier")+" · Tracking code: "+(o.courier_tracking_code||"Not supplied");out.appendChild(courier);}
+ if(o.courier_tracking_url){const link=document.createElement("a");link.href=o.courier_tracking_url;link.target="_blank";link.rel="noopener";link.textContent="Open courier tracking ↗";out.appendChild(link);}
  }catch(error){out.textContent=error.message;}
 });
 let seconds=8*60*60;setInterval(()=>{seconds=seconds>0?seconds-1:8*60*60;const hh=String(Math.floor(seconds/3600)).padStart(2,"0"),mm=String(Math.floor(seconds%3600/60)).padStart(2,"0"),ss=String(seconds%60).padStart(2,"0");document.getElementById("saleClock").textContent="Offer ends in "+hh+":"+mm+":"+ss},1000);
