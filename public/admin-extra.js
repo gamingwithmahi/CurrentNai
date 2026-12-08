@@ -223,6 +223,6 @@ async function loadLoyaltySettings(){
 }
 document.getElementById("loyaltySettingsForm")?.addEventListener("submit",async e=>{
  e.preventDefault();const d=new FormData(e.currentTarget);
- try{await api("/api/admin/loyalty-settings",{method:"PATCH",body:JSON.stringify({points_per_100_bdt:Number(d.get("points_per_100_bdt")),minimum_redemption_points:Number(d.get("minimum_redemption_points")),redemption_value_bdt:Number(d.get("redemption_value_bdt"))})});extraMessage("loyaltySettingsMessage","Loyalty rules saved. Points accrue on future delivered orders with verified phone matching.");}
+ try{await api("/api/admin/loyalty-settings",{method:"PATCH",body:JSON.stringify({points_per_100_bdt:Number(d.get("points_per_100_bdt"))})});extraMessage("loyaltySettingsMessage","Loyalty rules saved. Points accrue on future delivered orders with verified phone matching.");}
  catch(err){extraMessage("loyaltySettingsMessage",err.message);}
 });
