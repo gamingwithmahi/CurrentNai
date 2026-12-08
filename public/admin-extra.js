@@ -2,7 +2,7 @@
 const extraMessage=(id,message)=>{const el=document.getElementById(id);if(el)el.textContent=message;};
 const extraEsc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function showStorePanel(id){
- ["ordersPanel","productsPanel","deliveryPanel","couponsPanel","promotionsPanel","supportPanel","reviewsPanel","businessPanel","faqsPanel","articlesPanel","tradeInsPanel","warrantyPanel","priceAlertsPanel","bundlesPanel"].forEach(name=>{const el=document.getElementById(name);if(el)el.hidden=name!==id;});
+ ["ordersPanel","productsPanel","deliveryPanel","couponsPanel","promotionsPanel","supportPanel","reviewsPanel","businessPanel","faqsPanel","articlesPanel","tradeInsPanel","warrantyPanel","priceAlertsPanel","bundlesPanel","customersPanel"].forEach(name=>{const el=document.getElementById(name);if(el)el.hidden=name!==id;});
  if(id==="deliveryPanel")loadStoreDelivery();
  if(id==="couponsPanel")loadStoreCoupons();
  if(id==="promotionsPanel")loadStorePromotions();
@@ -16,6 +16,7 @@ function showStorePanel(id){
  if(id==="warrantyPanel")loadAdminWarranty();
  if(id==="priceAlertsPanel")loadAdminPriceAlerts();
  if(id==="bundlesPanel")loadAdminBundles();
+ if(id==="customersPanel"){loadAdminCustomers();loadLoyaltySettings();}
 }
 document.getElementById("showDelivery")?.addEventListener("click",()=>showStorePanel("deliveryPanel"));
 document.getElementById("showCoupons")?.addEventListener("click",()=>showStorePanel("couponsPanel"));
@@ -200,4 +201,28 @@ document.getElementById("bundleAdminList")?.addEventListener("click",async e=>{
  const b=e.target.closest("[data-bundle-id]");if(!b)return;
  try{await api("/api/admin/bundles/"+b.dataset.bundleId,{method:"PATCH",body:JSON.stringify({is_published:b.dataset.publish==="true"})});await loadAdminBundles();}
  catch(err){extraMessage("bundleAdminMessage",err.message);}
+});
+
+document.getElementById("showCustomers")?.addEventListener("click",()=>showStorePanel("customersPanel"));
+document.getElementById("refreshCustomers")?.addEventListener("click",loadAdminCustomers);
+async function loadAdminCustomers(){
+ const box=document.getElementById("customerAdminList");if(!box)return;
+ try{const d=await api("/api/admin/customers");box.innerHTML=d.customers.length?d.customers.map(c=>'<article class="management-item"><div><b>'+extraEsc(c.full_name||"Customer")+'</b><small>'+extraEsc(c.email)+' · '+extraEsc(c.phone||"No phone")+' · '+(c.phone_verified_at?"Verified":"Not verified")+'</small><small>Account created '+new Date(c.created_at).toLocaleDateString()+'</small></div>'+(c.phone&&!c.phone_verified_at?'<button data-verify-customer="'+extraEsc(c.user_id)+'">Verify phone</button>':'')+'</article>').join(""):'<div class="empty">No customer accounts yet.</div>';}
+ catch(e){box.textContent=e.message;}
+}
+document.getElementById("customerAdminList")?.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-verify-customer]");if(!b)return;
+ if(!confirm("Have you checked this customer's phone number against a real order or reliable proof?"))return;
+ try{await api("/api/admin/customers/"+encodeURIComponent(b.dataset.verifyCustomer)+"/verify-phone",{method:"PATCH",body:"{}"});await loadAdminCustomers();}
+ catch(err){alert(err.message);}
+});
+async function loadLoyaltySettings(){
+ const f=document.getElementById("loyaltySettingsForm");if(!f)return;
+ try{const d=await api("/api/admin/loyalty-settings"),s=d.settings;f.elements.points_per_100_bdt.value=s.points_per_100_bdt;f.elements.minimum_redemption_points.value=s.minimum_redemption_points;f.elements.redemption_value_bdt.value=s.redemption_value_bdt;}
+ catch(e){extraMessage("loyaltySettingsMessage",e.message);}
+}
+document.getElementById("loyaltySettingsForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();const d=new FormData(e.currentTarget);
+ try{await api("/api/admin/loyalty-settings",{method:"PATCH",body:JSON.stringify({points_per_100_bdt:Number(d.get("points_per_100_bdt")),minimum_redemption_points:Number(d.get("minimum_redemption_points")),redemption_value_bdt:Number(d.get("redemption_value_bdt"))})});extraMessage("loyaltySettingsMessage","Loyalty rules saved. Points accrue on future delivered orders with verified phone matching.");}
+ catch(err){extraMessage("loyaltySettingsMessage",err.message);}
 });
