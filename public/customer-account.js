@@ -34,8 +34,8 @@ export function initCustomerAccount(auth) {
     const box=$("customerOrdersList");
     if(!profile.phone_verified_at){box.textContent="For privacy, order history appears after CurrentNai support verifies the phone number linked to your account.";return;}
     try {
-      const rows=await api("/customer_order_history?select=order_number,status,payment_status,total_bdt,created_at,courier_name,courier_tracking_code,courier_tracking_url&order=created_at.desc&limit=30");
-      box.innerHTML=rows.length?rows.map(o=>'<article class="customer-order-card"><b>'+esc(o.order_number)+'</b><span>'+esc(String(o.status).replaceAll("_"," "))+' · '+new Date(o.created_at).toLocaleDateString()+'</span><strong>৳ '+Number(o.total_bdt).toLocaleString("en-BD")+'</strong>'+(o.courier_tracking_url&&/^https:\/\//i.test(o.courier_tracking_url)?'<a href="'+esc(o.courier_tracking_url)+'" target="_blank" rel="noopener">Courier tracking ↗</a>':"")+'</article>').join(""):'<p class="demo-note">No orders are linked to this verified phone yet.</p>';
+      const rows=await api("/customer_order_history?select=order_number,status,payment_status,total_bdt,created_at,courier_name,courier_tracking_code,courier_tracking_url,items&order=created_at.desc&limit=30");
+      box.innerHTML=rows.length?rows.map(o=>'<article class="customer-order-card"><b>'+esc(o.order_number)+'</b><span>'+esc(String(o.status).replaceAll("_"," "))+' · '+new Date(o.created_at).toLocaleDateString()+'</span><strong>৳ '+Number(o.total_bdt).toLocaleString("en-BD")+'</strong><small>'+((Array.isArray(o.items)?o.items:[]).map(i=>esc(i.product_name)+' × '+Number(i.quantity)).join(', '))+'</small>'+(o.courier_tracking_url&&/^https:\/\//i.test(o.courier_tracking_url)?'<a href="'+esc(o.courier_tracking_url)+'" target="_blank" rel="noopener">Courier tracking ↗</a>':"")+'</article>').join(""):'<p class="demo-note">No orders are linked to this verified phone yet.</p>';
     } catch(e) { box.textContent=e.message; }
   }
   async function loadLoyalty(user) {
