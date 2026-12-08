@@ -1066,21 +1066,6 @@ app.post("/api/admin/uploads/image",adminLimiter,requireAdmin,express.raw({type:
     return res.status(201).json({publicUrl:endpoint.toString(),key});
   }catch(error){console.error(JSON.stringify({event:"image_upload_failed",code:error.code||"unknown"}));return res.status(503).json({error:"Could not store the product image."});}
 });
-app.post("/api/admin/uploads/presign",adminLimiter,requireAdmin,async(req,res)=>{
-  const mime=safeText(req.body&&req.body.content_type,40).toLowerCase(),size=Number(req.body&&req.body.size);
-  const extensions={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
-  if(!extensions[mime]||!Number.isSafeInteger(size)||size<1||size>5*1024*1024)return res.status(400).json({error:"Choose a JPG, PNG or WebP image up to 5 MB."});
-  if(!imageStorageReady())return res.status(503).json({error:"Image storage credentials are not connected to the live service yet."});
-  try{
-    const {PutObjectCommand}=require("@aws-sdk/client-s3"),{getSignedUrl}=require("@aws-sdk/s3-request-presigner");
-    const key="products/"+crypto.randomUUID()+"."+extensions[mime];
-    const command=new PutObjectCommand({Bucket:IMAGE_BUCKET,Key:key,ContentType:mime,ContentLength:size,CacheControl:"public, max-age=31536000, immutable"});
-    const uploadUrl=await getSignedUrl(getImageS3Client(),command,{expiresIn:300});
-    const endpoint=new URL(process.env.AWS_ENDPOINT_URL_S3);endpoint.pathname=endpoint.pathname.replace(/\/$/,"")+"/"+IMAGE_BUCKET+"/"+key.split("/").map(encodeURIComponent).join("/");
-    return res.json({uploadUrl,publicUrl:endpoint.toString(),key,headers:{"Content-Type":mime}});
-  }catch(error){console.error(JSON.stringify({event:"image_upload_sign_failed",code:error.code||"unknown"}));return res.status(503).json({error:"Could not prepare image upload."});}
-});
-
 app.get("/admin", (req, res) => res.sendFile(path.join(ROOT, "admin.html")));
 
 app.use(express.static(ROOT, {
