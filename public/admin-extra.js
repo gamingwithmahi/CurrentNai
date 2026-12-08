@@ -66,10 +66,9 @@ document.getElementById("productImageFile")?.addEventListener("change",async eve
  try{
   if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>5*1024*1024)throw new Error("Choose a JPG, PNG or WebP image up to 5 MB.");
   extraMessage("productMessage","Preparing secure image upload…");
-  const signed=await api("/api/admin/uploads/presign",{method:"POST",body:JSON.stringify({content_type:file.type,size:file.size})});
-  const response=await fetch(signed.uploadUrl,{method:"PUT",headers:signed.headers,body:file});
-  if(!response.ok)throw new Error("Image upload failed. Please retry.");
-  document.querySelector('#productForm [name="image_url"]').value=signed.publicUrl;
+  const response=await fetch("/api/admin/uploads/image",{method:"POST",credentials:"same-origin",headers:{"Content-Type":file.type},body:file,cache:"no-store"});
+  const uploaded=await response.json();if(!response.ok)throw new Error(uploaded.error||"Image upload failed. Please retry.");
+  document.querySelector('#productForm [name="image_url"]').value=uploaded.publicUrl;
   extraMessage("productMessage","Image uploaded. Save the product to publish its image.");
  }catch(error){extraMessage("productMessage",error.message);event.target.value="";}
 });
