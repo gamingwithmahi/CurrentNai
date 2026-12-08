@@ -863,9 +863,9 @@ app.post("/api/reviews",publicFormLimiter,async(req,res,next)=>{
   const b=req.body||{},name=safeText(b.name,100),phone=normalizeBdPhone(b.phone),rating=Number(b.rating),review=safeText(b.review_text,1500),productId=b.product_id?Number(b.product_id):null;
   if(safeText(b.website,120))return res.status(400).json({error:"Invalid submission."});
   if(name.length<2||!phone||!Number.isInteger(rating)||rating<1||rating>5||review.length<10||(productId!==null&&(!Number.isSafeInteger(productId)||productId<1)))return res.status(400).json({error:"Enter your name, valid phone, a 1–5 star rating and a review of at least 10 characters."});
-  try{if(productId){const p=await pool.query("SELECT 1 FROM products WHERE id=$1",[productId]);if(!p.rowCount)return res.status(404).json({error:"Product not found."});}
-    const r=await pool.query("INSERT INTO customer_reviews(product_id,customer_name,phone,rating,review_text,verified_purchase,is_published) VALUES($1,$2,$3,$4,$5,FALSE,FALSE) RETURNING id,created_at",[productId,name,phone,rating,review]);
-    return res.status(201).json({review:{id:r.rows[0].id,status:"pending_moderation",created_at:r.rows[0].created_at},message:"Thank you. Your review will appear after moderation."});
+  try{let verifiedPurchase=false;if(productId){const p=await pool.query("SELECT 1 FROM products WHERE id=$1",[productId]);if(!p.rowCount)return res.status(404).json({error:"Product not found."});const order=await pool.query("SELECT 1 FROM orders o JOIN order_items oi ON oi.order_id=o.id WHERE o.phone=$1 AND oi.product_id=$2 AND o.status='delivered' LIMIT 1",[phone,productId]);verifiedPurchase=order.rowCount>0;}
+    const r=await pool.query("INSERT INTO customer_reviews(product_id,customer_name,phone,rating,review_text,verified_purchase,is_published) VALUES($1,$2,$3,$4,$5,$6,FALSE) RETURNING id,created_at",[productId,name,phone,rating,review,verifiedPurchase]);
+    return res.status(201).json({review:{id:r.rows[0].id,status:"pending_moderation",verified_purchase:verifiedPurchase,created_at:r.rows[0].created_at},message:"Thank you. Your review will appear after moderation."});
   }catch(error){return next(error);}
 });
 app.post("/api/business/leads",publicFormLimiter,async(req,res,next)=>{
