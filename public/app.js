@@ -51,7 +51,18 @@ document.querySelectorAll("[data-category-link]").forEach(link=>link.addEventLis
 function searchProducts(q){let count=0;cards.forEach(c=>{const match=c.dataset.name.toLowerCase().includes(q.toLowerCase())||c.textContent.toLowerCase().includes(q.toLowerCase());c.hidden=!!q&&!match;if(match)count++});document.getElementById("products").scrollIntoView({behavior:"smooth"});toast(q?(count?count+" matching product(s)":"No matching products found"):"Showing all products")}
 document.getElementById("searchForm").addEventListener("submit",e=>{e.preventDefault();searchProducts(document.getElementById("searchInput").value.trim())});
 document.querySelector(".cart-open").addEventListener("click",openCart);document.getElementById("closeCart").addEventListener("click",closeCart);document.getElementById("scrim").addEventListener("click",closeCart);document.getElementById("cartItems").addEventListener("click",e=>{const remove=e.target.closest("[data-remove]");if(remove){cart.splice(Number(remove.dataset.remove),1);updateCart();return;}const control=e.target.closest("[data-qty]");if(!control)return;const index=Number(control.dataset.index),item=cart[index];if(!item)return;const next=Number(item.qty)+Number(control.dataset.qty);if(next<=0){cart.splice(index,1);updateCart();return;}if(Number(item.productId)>0){const card=document.querySelector('.product-card[data-product-id="'+Number(item.productId)+'"]');const stock=card?Number(card.dataset.stock):0;if(!card||next>stock){toast(card?"Only "+stock+" unit(s) are available.":"Live stock could not be verified. Quantity cannot be increased.");return;}}item.qty=next;updateCart();});
-document.getElementById("checkout").addEventListener("click",()=>{if(!cart.length){toast("Your cart is empty");return}closeCart();openModal("checkoutModal")});
+let checkoutReady=false;
+async function refreshCheckoutAvailability(){
+ const button=document.getElementById("checkout"),submit=document.querySelector('#codForm button[type="submit"]'),note=document.getElementById("checkoutAvailability");
+ checkoutReady=false;button.disabled=true;button.textContent="Checkout temporarily unavailable";submit.disabled=true;
+ note.textContent="Checking secure order service…";
+ try{const response=await fetch("/api/health",{headers:{"Accept":"application/json"},cache:"no-store"});const health=await response.json();checkoutReady=response.ok&&health.ok===true&&health.database==="connected"&&health.checkout_enabled===true;}
+ catch{checkoutReady=false;}
+ button.disabled=!checkoutReady;button.textContent=checkoutReady?"Continue to checkout":"Checkout temporarily unavailable";
+ submit.disabled=!checkoutReady;note.textContent=checkoutReady?"Secure order service is ready. Cash on Delivery is available.":"Order placement is temporarily paused while the secure order service is being prepared. You can still browse products and manage your cart.";
+}
+document.getElementById("checkout").addEventListener("click",()=>{if(!cart.length){toast("Your cart is empty");return}if(!checkoutReady){toast("Checkout is temporarily unavailable");return}closeCart();openModal("checkoutModal")});
+refreshCheckoutAvailability();
 let orderSubmitting=false;
 document.getElementById("codForm").addEventListener("submit",async e=>{
  e.preventDefault();if(orderSubmitting)return;

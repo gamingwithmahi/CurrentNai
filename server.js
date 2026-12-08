@@ -93,12 +93,14 @@ app.get("/customer-auth-config.js",(req,res)=>{
   res.send("window.CURRENTNAI_AUTH_URL="+JSON.stringify(process.env.NEON_AUTH_BASE_URL||"")+";window.CURRENTNAI_DATA_API_URL="+JSON.stringify(process.env.NEON_DATA_API_URL||"")+";");
 });
 app.get(["/health", "/api/health"], async (req, res) => {
+  const checkoutEnabled = process.env.CHECKOUT_ENABLED === "true" && Boolean(pool);
   if (!pool) {
     return res.status(200).json({
       ok: true,
       service: "currentnai-store",
       status: "preview",
-      database: "not_configured"
+      database: "not_configured",
+      checkout_enabled: false
     });
   }
   try {
@@ -107,14 +109,16 @@ app.get(["/health", "/api/health"], async (req, res) => {
       ok: true,
       service: "currentnai-store",
       status: "operational",
-      database: "connected"
+      database: "connected",
+      checkout_enabled: checkoutEnabled
     });
   } catch {
     return res.status(503).json({
       ok: false,
       service: "currentnai-store",
       status: "degraded",
-      database: "unavailable"
+      database: "unavailable",
+      checkout_enabled: false
     });
   }
 });
