@@ -462,7 +462,7 @@ app.post("/api/orders/track", orderLimiter, async (req, res, next) => {
   }
   try {
     const result = await pool.query(
-      `SELECT order_number, status, payment_status, created_at, updated_at
+      `SELECT order_number, status, payment_status, courier_name, courier_tracking_code, courier_tracking_url, created_at, updated_at
          FROM orders WHERE order_number = $1 AND phone = $2`,
       [orderNumber, phone]
     );
@@ -591,6 +591,12 @@ app.patch("/api/admin/bundles/:id",adminLimiter,requireAdmin,async(req,res,next)
   try{const r=await pool.query("UPDATE product_bundles SET is_published=$1,updated_at=NOW() WHERE id=$2 RETURNING id,is_published",[active,id]);if(!r.rowCount)return res.status(404).json({error:"Bundle not found."});return res.json({bundle:r.rows[0]});}catch(error){return next(error);}
 });
 
+app.patch("/api/admin/orders/:orderNumber/tracking",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Order database is unavailable."});
+  const orderNumber=safeText(req.params.orderNumber,40).toUpperCase(),name=safeText(req.body&&req.body.courier_name,100),code=safeText(req.body&&req.body.courier_tracking_code,120),url=safeText(req.body&&req.body.courier_tracking_url,1000);
+  if(!/^CN-\d{8}-[A-F0-9]{12}$/.test(orderNumber)||(url&&!/^https:\/\//i.test(url)))return res.status(400).json({error:"Enter a valid order reference and HTTPS courier tracking URL."});
+  try{const r=await pool.query("UPDATE orders SET courier_name=$1,courier_tracking_code=$2,courier_tracking_url=$3,updated_at=NOW() WHERE order_number=$4 RETURNING order_number,courier_name,courier_tracking_code,courier_tracking_url",[name,code,url,orderNumber]);if(!r.rowCount)return res.status(404).json({error:"Order not found."});return res.json({tracking:r.rows[0]});}catch(error){return next(error);}
+});
 app.get("/api/admin/products", adminLimiter, requireAdmin, async (req, res, next) => {
   if (!pool) return res.status(503).json({ error: "Product database is unavailable." });
   try {
