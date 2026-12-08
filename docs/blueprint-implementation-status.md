@@ -10,7 +10,7 @@ This file tracks the three supplied blueprint images. A feature is only called c
 - Phone-based COD order intake, order idempotency, stock reservation, status audit trail and order lookup.
 - Delivery zones, coupons and promotion popups.
 - Secure admin username/password session and phone image upload to Neon Object Storage (requires valid storage credentials).
-- Product fields now support descriptions, specification JSON, variants, warranty months, video URL and 3D model URL.
+- Product fields now support descriptions, specification JSON, variants, warranty months, video URL and 3D model URL; product detail pages can embed MP4 previews and interactive GLB/GLTF 3D/AR models, and a shoppable product-video gallery lists supplied clips.
 - Curated product bundles with admin creation and server-side bundle discount calculation when all required items are in the order.
 - Product-specific price alert requests with explicit SMS/email channel consent and an admin queue; automatic delivery is not active.
 - Gift-wrap requests and personal messages are captured with COD orders; staff must confirm availability and any extra fee.
@@ -45,7 +45,7 @@ This file tracks the three supplied blueprint images. A feature is only called c
 - Live courier GPS map, courier status webhooks and live tracking integrations.
 - Automated SMS, WhatsApp and email price-drop notifications.
 - Interactive 3D product viewer and supported-device AR preview are integrated using model-viewer; each product still needs a valid HTTPS GLB/GLTF asset and cross-origin access enabled by its asset host.
-- Shoppable reels, unboxing/video library and user-generated media gallery need approved media and moderation.
+- Shoppable product video gallery is implemented for store-supplied MP4/external video URLs; social reels, customer-uploaded media and a moderated UGC gallery still need content assets and moderation workflows.
 - AI concierge and image-based product discovery code is present, but it is not operational until a Gemini API key is configured and an end-to-end live catalogue test passes. The separate rule-based finder is deterministic filtering, not AI.
 - EMI/0% instalment partnerships require confirmed banks, terms, fees and eligibility rules.
 - IMEI authenticity checks require an authoritative manufacturer/distributor registry; the current warranty lookup only checks records manually entered by the store.
