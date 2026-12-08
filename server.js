@@ -161,9 +161,6 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
       error: "Online order submission is not enabled yet. Please contact CurrentNai support."
     });
   }
-  if (!/^\d+$/.test(process.env.DELIVERY_FEE_BDT || "")) {
-    return res.status(503).json({ error: "Delivery pricing has not been configured." });
-  }
   if (!pool) {
     return res.status(503).json({ error: "Order service is temporarily unavailable." });
   }
@@ -180,6 +177,8 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
   const phone = normalizeBdPhone(body.phone);
   const address = safeText(body.address, 500);
   const district = safeText(body.district, 80);
+  const deliveryZone = normalizeZone(body.deliveryZone) || (district.toLowerCase() === "dhaka" ? "dhaka" : district.toLowerCase() === "chattogram" ? "chattogram" : "rest");
+  const couponCode = safeText(body.couponCode, 32).toUpperCase();
   const idempotencyKey = safeText(req.get("idempotency-key") || body.idempotencyKey, 120);
   const items = Array.isArray(body.items) ? body.items : [];
 
@@ -244,22 +243,67 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
       return res.status(400).json({ error: "Cart total is invalid." });
     }
 
-    const deliveryFee = Number.isSafeInteger(Number(process.env.DELIVERY_FEE_BDT))
-      ? Math.max(0, Number(process.env.DELIVERY_FEE_BDT))
-      : 0;
-    const total = subtotal + deliveryFee;
+    const deliveryResult = await client.query(
+      "SELECT fee_bdt FROM delivery_settings WHERE zone=$1 AND is_active=TRUE FOR SHARE",
+      [deliveryZone]
+    );
+    if (!deliveryResult.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(503).json({ error: "Delivery pricing is not configured for this area yet." });
+    }
+    const deliveryFee = Number(deliveryResult.rows[0].fee_bdt);
+    let couponId = null, discount = 0;
+    if (couponCode) {
+      const couponResult = await client.query("SELECT * FROM coupons WHERE code=$1 AND is_active=TRUE FOR UPDATE", [couponCode]);
+      if (!couponResult.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "This coupon is invalid or inactive." });
+      }
+      const coupon = couponResult.rows[0], now = Date.now();
+      if ((coupon.starts_at && new Date(coupon.starts_at).getTime() > now) ||
+          (coupon.ends_at && new Date(coupon.ends_at).getTime() < now) ||
+          (coupon.max_uses !== null && Number(coupon.uses_count) >= Number(coupon.max_uses)) ||
+          subtotal < Number(coupon.min_order_bdt)) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "This coupon is expired, fully used or the minimum order is not met." });
+      }
+      const customerUses = await client.query("SELECT COUNT(*)::int AS count FROM coupon_redemptions WHERE coupon_id=$1 AND customer_phone=$2", [coupon.id, phone]);
+      if (Number(customerUses.rows[0].count) >= Number(coupon.max_uses_per_customer)) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "This coupon has already reached its per-customer limit." });
+      }
+      discount = coupon.discount_type === "percent"
+        ? Math.floor(subtotal * Number(coupon.discount_value) / 100)
+        : Number(coupon.discount_value);
+      if (coupon.max_discount_bdt !== null) discount = Math.min(discount, Number(coupon.max_discount_bdt));
+      discount = Math.min(discount, subtotal);
+      if (discount < 1) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "This coupon does not apply to the current order." });
+      }
+      couponId = Number(coupon.id);
+    }
+    const total = subtotal + deliveryFee - discount;
+    if (!Number.isSafeInteger(total) || total < 1) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Order total is invalid after discounts." });
+    }
     const orderNumber = "CN-" + new Date().toISOString().slice(0, 10).replace(/-/g, "") +
       "-" + crypto.randomBytes(6).toString("hex").toUpperCase();
 
     const inserted = await client.query(
       `INSERT INTO orders
         (order_number, idempotency_key, customer_name, phone, delivery_address,
-         district, payment_method, payment_status, status, subtotal_bdt,
-         delivery_fee_bdt, total_bdt)
-       VALUES ($1,$2,$3,$4,$5,$6,'cod','unpaid','pending_review',$7,$8,$9)
+         district, delivery_zone, coupon_id, coupon_code, discount_bdt,
+         payment_method, payment_status, status, subtotal_bdt, delivery_fee_bdt, total_bdt)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'cod','unpaid','pending_review',$11,$12,$13)
        RETURNING order_number, status, total_bdt`,
-      [orderNumber, idempotencyKey, customerName, phone, address, district, subtotal, deliveryFee, total]
+      [orderNumber, idempotencyKey, customerName, phone, address, district, deliveryZone, couponId, couponCode || null, discount, subtotal, deliveryFee, total]
     );
+    if (couponId) {
+      await client.query("UPDATE coupons SET uses_count=uses_count+1,updated_at=NOW() WHERE id=$1", [couponId]);
+      await client.query("INSERT INTO coupon_redemptions(coupon_id,order_id,customer_phone,discount_bdt) VALUES($1,(SELECT id FROM orders WHERE order_number=$2),$3,$4)", [couponId, orderNumber, phone, discount]);
+    }
     await client.query("INSERT INTO order_status_events (order_id,from_status,to_status,actor_type) VALUES ((SELECT id FROM orders WHERE order_number=$1),NULL,'pending_review','system')",[orderNumber]);
 
     for (const [productId, quantity] of quantities) {
