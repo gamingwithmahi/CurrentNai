@@ -144,3 +144,25 @@ document.getElementById("articleList")?.addEventListener("click",async event=>{
 });
 document.getElementById("articleClose")?.addEventListener("click",()=>{const m=document.getElementById("articleModal");m.classList.remove("open");m.setAttribute("aria-hidden","true");});
 document.getElementById("articleModal")?.addEventListener("click",e=>{if(e.target.id==="articleModal"){e.currentTarget.classList.remove("open");e.currentTarget.setAttribute("aria-hidden","true");}});
+
+document.getElementById("finderForm")?.addEventListener("submit",event=>{
+ event.preventDefault();const d=new FormData(event.currentTarget),budget=d.get("budget"),category=d.get("category");let count=0;
+ cards.forEach(card=>{const price=priceOf(card),matchBudget=budget==="any"||price<=Number(budget),matchCategory=category==="all"||card.dataset.category===category;card.hidden=!(matchBudget&&matchCategory);if(!card.hidden)count++;});
+ document.getElementById("finderMessage").textContent=count?count+" matching product(s) in the current live catalogue.":"No products match these filters. Try a higher budget or another category.";
+ document.getElementById("products").scrollIntoView({behavior:"smooth"});
+});
+document.getElementById("voiceSearch")?.addEventListener("click",()=>{
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Speech){toast("Voice search is not supported in this browser.");return;}
+ const recognition=new Speech();recognition.lang="bn-BD";recognition.interimResults=false;recognition.maxAlternatives=1;
+ recognition.onstart=()=>toast("Listening…");
+ recognition.onresult=event=>{const q=event.results[0][0].transcript;document.getElementById("searchInput").value=q;searchProducts(q);};
+ recognition.onerror=()=>toast("Voice search could not start. Check microphone permission.");
+ recognition.start();
+});
+document.getElementById("emiForm")?.addEventListener("submit",event=>{
+ event.preventDefault();const d=new FormData(event.currentTarget),principal=Number(d.get("amount")),annual=Number(d.get("rate")),months=Number(d.get("months")),out=document.getElementById("emiResult");
+ if(!Number.isFinite(principal)||principal<=0||principal>10000000||!Number.isFinite(annual)||annual<0||annual>50||!Number.isInteger(months)||months<1){out.textContent="Enter valid values to calculate.";return;}
+ const r=annual/1200,payment=r===0?principal/months:principal*r/(1-Math.pow(1+r,-months));
+ out.textContent="Estimated monthly payment: "+money(Math.ceil(payment))+" · Total: "+money(Math.ceil(payment*months))+" · Interest estimate: "+money(Math.max(0,Math.ceil(payment*months-principal)))+". Bank fees, eligibility and actual partner terms are not included.";
+});
