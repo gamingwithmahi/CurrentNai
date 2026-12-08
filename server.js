@@ -255,7 +255,7 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
       : 0;
     const total = subtotal + deliveryFee;
     const orderNumber = "CN-" + new Date().toISOString().slice(0, 10).replace(/-/g, "") +
-      "-" + crypto.randomBytes(3).toString("hex").toUpperCase();
+      "-" + crypto.randomBytes(6).toString("hex").toUpperCase();
 
     const inserted = await client.query(
       `INSERT INTO orders
@@ -325,7 +325,7 @@ app.post("/api/orders/track", orderLimiter, async (req, res, next) => {
   if (!pool) return res.status(503).json({ error: "Tracking is temporarily unavailable." });
   const orderNumber = safeText(req.body && req.body.orderNumber, 40).toUpperCase();
   const phone = normalizeBdPhone(req.body && req.body.phone);
-  if (!/^CN-\d{8}-[A-F0-9]{6}$/.test(orderNumber) || !phone) {
+  if (!/^CN-\d{8}-[A-F0-9]{12}$/.test(orderNumber) || !phone) {
     return res.status(400).json({ error: "Enter a valid order reference and phone number." });
   }
   try {
@@ -391,7 +391,7 @@ app.patch("/api/admin/orders/:orderNumber/status", adminLimiter, requireAdmin, a
     delivered: [],
     cancelled: []
   };
-  if (!/^CN-\d{8}-[A-F0-9]{6}$/.test(orderNumber) || !Object.hasOwn(transitions, nextStatus)) {
+  if (!/^CN-\d{8}-[A-F0-9]{12}$/.test(orderNumber) || !Object.hasOwn(transitions, nextStatus)) {
     return res.status(400).json({ error: "Invalid order status update." });
   }
   const client = await pool.connect();
@@ -437,6 +437,139 @@ app.patch("/api/admin/orders/:orderNumber/status", adminLimiter, requireAdmin, a
     return next(error);
   } finally {
     client.release();
+  }
+});
+
+
+app.get("/api/admin/products", adminLimiter, requireAdmin, async (req, res, next) => {
+  if (!pool) return res.status(503).json({ error: "Product database is unavailable." });
+  try {
+    const result = await pool.query(
+      `SELECT id, sku, slug, name, description, category, price_bdt,
+              compare_at_price_bdt, image_url, stock_quantity, is_published,
+              is_active, created_at, updated_at
+         FROM products ORDER BY created_at DESC LIMIT 200`
+    );
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({ products: result.rows });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+function validateProductInput(body, partial = false) {
+  const fields = {};
+  const has = (key) => Object.prototype.hasOwnProperty.call(body, key);
+  if (!partial || has("sku")) {
+    const sku = safeText(body.sku, 64).toUpperCase();
+    if (!/^[A-Z0-9][A-Z0-9._-]{1,63}$/.test(sku)) return { error: "Enter a valid product SKU." };
+    fields.sku = sku;
+  }
+  if (!partial || has("slug")) {
+    const slug = safeText(body.slug, 160).toLowerCase();
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return { error: "Use a lowercase URL slug with hyphens only." };
+    fields.slug = slug;
+  }
+  if (!partial || has("name")) {
+    const name = safeText(body.name, 180);
+    if (name.length < 2) return { error: "Product name is required." };
+    fields.name = name;
+  }
+  if (!partial || has("description")) fields.description = safeText(body.description, 3000);
+  if (!partial || has("category")) {
+    const category = safeText(body.category, 80).toLowerCase();
+    if (!/^[a-z0-9 -]{2,80}$/.test(category)) return { error: "Enter a valid product category." };
+    fields.category = category;
+  }
+  if (!partial || has("price_bdt")) {
+    const price = Number(body.price_bdt);
+    if (!Number.isSafeInteger(price) || price < 1 || price > 100000000) return { error: "Enter a valid price in BDT." };
+    fields.price_bdt = price;
+  }
+  if (!partial || has("compare_at_price_bdt")) {
+    const compare = body.compare_at_price_bdt === "" || body.compare_at_price_bdt == null
+      ? null : Number(body.compare_at_price_bdt);
+    if (compare !== null && (!Number.isSafeInteger(compare) || compare < 1 || compare > 100000000)) {
+      return { error: "Enter a valid comparison price or leave it empty." };
+    }
+    fields.compare_at_price_bdt = compare;
+  }
+  if (!partial || has("image_url")) {
+    const imageUrl = safeText(body.image_url, 1000);
+    if (imageUrl && !/^https:\/\/[^\s]+$/i.test(imageUrl)) return { error: "Product images must use an HTTPS URL." };
+    fields.image_url = imageUrl;
+  }
+  if (!partial || has("stock_quantity")) {
+    const stock = Number(body.stock_quantity);
+    if (!Number.isSafeInteger(stock) || stock < 0 || stock > 1000000) return { error: "Enter a valid stock quantity." };
+    fields.stock_quantity = stock;
+  }
+  if (!partial || has("is_published")) {
+    if (typeof body.is_published !== "boolean") return { error: "Publication status must be true or false." };
+    fields.is_published = body.is_published;
+  }
+  if (has("is_active")) {
+    if (typeof body.is_active !== "boolean") return { error: "Active status must be true or false." };
+    fields.is_active = body.is_active;
+  }
+  if (fields.compare_at_price_bdt !== undefined && fields.compare_at_price_bdt !== null &&
+      fields.price_bdt !== undefined && fields.compare_at_price_bdt < fields.price_bdt) {
+    return { error: "Comparison price must be at least the selling price." };
+  }
+  return { fields };
+}
+
+app.post("/api/admin/products", adminLimiter, requireAdmin, async (req, res, next) => {
+  if (!pool) return res.status(503).json({ error: "Product database is unavailable." });
+  const validated = validateProductInput(req.body || {});
+  if (validated.error) return res.status(400).json({ error: validated.error });
+  const p = validated.fields;
+  try {
+    const result = await pool.query(
+      `INSERT INTO products
+        (sku, slug, name, description, category, price_bdt, compare_at_price_bdt,
+         image_url, stock_quantity, is_published, is_active)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE)
+       RETURNING id, sku, slug, name, price_bdt, stock_quantity, is_published`,
+      [p.sku,p.slug,p.name,p.description,p.category,p.price_bdt,p.compare_at_price_bdt,p.image_url,p.stock_quantity,p.is_published]
+    );
+    return res.status(201).json({ product: result.rows[0] });
+  } catch (error) {
+    if (error.code === "23505") return res.status(409).json({ error: "That SKU or product slug is already in use." });
+    return next(error);
+  }
+});
+
+app.patch("/api/admin/products/:id", adminLimiter, requireAdmin, async (req, res, next) => {
+  if (!pool) return res.status(503).json({ error: "Product database is unavailable." });
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: "Invalid product ID." });
+  const validated = validateProductInput(req.body || {}, true);
+  if (validated.error) return res.status(400).json({ error: validated.error });
+  const fields = validated.fields;
+  const keys = Object.keys(fields);
+  if (!keys.length) return res.status(400).json({ error: "No product changes were supplied." });
+  const columns = {
+    sku: "sku", slug: "slug", name: "name", description: "description",
+    category: "category", price_bdt: "price_bdt", compare_at_price_bdt: "compare_at_price_bdt",
+    image_url: "image_url", stock_quantity: "stock_quantity",
+    is_published: "is_published", is_active: "is_active"
+  };
+  try {
+    const values = keys.map((key) => fields[key]);
+    const assignments = keys.map((key, index) => columns[key] + " = $" + (index + 1));
+    values.push(id);
+    const result = await pool.query(
+      `UPDATE products SET ${assignments.join(", ")}, updated_at = NOW()
+        WHERE id = $${values.length}
+        RETURNING id, sku, slug, name, price_bdt, stock_quantity, is_published, is_active`,
+      values
+    );
+    if (!result.rowCount) return res.status(404).json({ error: "Product not found." });
+    return res.json({ product: result.rows[0] });
+  } catch (error) {
+    if (error.code === "23505") return res.status(409).json({ error: "That SKU or product slug is already in use." });
+    return next(error);
   }
 });
 
