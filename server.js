@@ -324,8 +324,8 @@ app.post("/api/orders/track", orderLimiter, async (req, res, next) => {
   }
   try {
     const result = await pool.query(
-      \`SELECT order_number, status, payment_status, created_at, updated_at
-         FROM orders WHERE order_number = $1 AND phone = $2\`,
+      `SELECT order_number, status, payment_status, created_at, updated_at
+         FROM orders WHERE order_number = $1 AND phone = $2`,
       [orderNumber, phone]
     );
     if (!result.rowCount) return res.status(404).json({ error: "We could not verify that order. Check your details." });
@@ -344,7 +344,7 @@ app.get("/api/admin/orders", adminLimiter, requireAdmin, async (req, res, next) 
   }
   try {
     const result = await pool.query(
-      \`SELECT o.id, o.order_number, o.customer_name, o.phone, o.delivery_address,
+      `SELECT o.id, o.order_number, o.customer_name, o.phone, o.delivery_address,
               o.district, o.payment_method, o.payment_status, o.status,
               o.subtotal_bdt, o.delivery_fee_bdt, o.total_bdt, o.created_at,
               COALESCE(json_agg(json_build_object(
@@ -357,7 +357,7 @@ app.get("/api/admin/orders", adminLimiter, requireAdmin, async (req, res, next) 
         WHERE ($1 = '' OR o.status = $1)
         GROUP BY o.id
         ORDER BY o.created_at DESC
-        LIMIT $2\`,
+        LIMIT $2`,
       [status, limit]
     );
     res.setHeader("Cache-Control", "no-store");
@@ -400,18 +400,18 @@ app.patch("/api/admin/orders/:orderNumber/status", adminLimiter, requireAdmin, a
     }
     if (nextStatus === "cancelled") {
       await client.query(
-        \`UPDATE products p
+        `UPDATE products p
             SET stock_quantity = p.stock_quantity + oi.quantity,
                 updated_at = NOW()
            FROM order_items oi
-          WHERE oi.order_id = $1 AND p.id = oi.product_id\`,
+          WHERE oi.order_id = $1 AND p.id = oi.product_id`,
         [found.rows[0].id]
       );
     }
     const updated = await client.query(
-      \`UPDATE orders SET status = $1, updated_at = NOW()
+      `UPDATE orders SET status = $1, updated_at = NOW()
         WHERE id = $2
-        RETURNING order_number, status, payment_status, total_bdt, updated_at\`,
+        RETURNING order_number, status, payment_status, total_bdt, updated_at`,
       [nextStatus, found.rows[0].id]
     );
     await client.query("COMMIT");
