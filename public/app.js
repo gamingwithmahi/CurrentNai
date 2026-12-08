@@ -108,3 +108,25 @@ async function loadDeliveryFeeHint(){
 
 loadStorePromotions();
 loadDeliveryFeeHint();
+
+
+function escapeEco(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function submitEcoForm(formId,endpoint,resultId,makePayload){
+ const form=document.getElementById(formId),out=document.getElementById(resultId);if(!form||!out)return;
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();const button=form.querySelector('button[type="submit"],button:not([type])');if(button)button.disabled=true;out.textContent="Submitting securely…";
+  try{const data=new FormData(form),payload=makePayload(data);const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(payload)});const result=await response.json().catch(()=>({error:"Unexpected server response."}));if(!response.ok)throw new Error(result.error||"Could not submit your request.");out.textContent=result.message||"Submitted successfully.";form.reset();}
+  catch(error){out.textContent=error.message;}
+  finally{if(button)button.disabled=false;}
+ });
+}
+submitEcoForm("supportRequestForm","/api/support/requests","supportRequestResult",d=>Object.fromEntries(["request_type","name","phone","email","order_number","product_name","serial_number","subject","message","website"].map(k=>[k,d.get(k)])));
+submitEcoForm("reviewForm","/api/reviews","reviewResult",d=>({name:d.get("name"),phone:d.get("phone"),rating:Number(d.get("rating")),product_id:d.get("product_id")||null,review_text:d.get("review_text"),website:d.get("website")}));
+submitEcoForm("businessLeadForm","/api/business/leads","businessLeadResult",d=>Object.fromEntries(["lead_type","name","phone","email","organization","details","website"].map(k=>[k,d.get(k)])));
+async function loadPublicCommunity(){
+ const faq=document.getElementById("faqList"),articles=document.getElementById("articleList"),reviews=document.getElementById("reviewList");
+ try{const r=await fetch("/api/faqs",{cache:"no-store"});if(r.ok){const d=await r.json();faq.innerHTML=d.faqs.length?d.faqs.map(f=>'<details class="faq-item"><summary>'+escapeEco(f.question)+'</summary><p>'+escapeEco(f.answer)+'</p></details>').join(""):'<p class="demo-note">No FAQs have been published yet.</p>';}}catch{}
+ try{const r=await fetch("/api/articles",{cache:"no-store"});if(r.ok){const d=await r.json();articles.innerHTML=d.articles.length?d.articles.map(a=>'<article class="article-card">'+(a.cover_image_url&&/^https:\/\//i.test(a.cover_image_url)?'<img src="'+escapeEco(a.cover_image_url)+'" alt="" loading="lazy">':"")+'<div><small>'+escapeEco(a.author_name||"CurrentNai Editorial")+'</small><h3>'+escapeEco(a.title)+'</h3><p>'+escapeEco(a.excerpt)+'</p></div></article>').join(""):'<p class="demo-note">No buying guides have been published yet.</p>';}}catch{}
+ try{const r=await fetch("/api/reviews",{cache:"no-store"});if(r.ok){const d=await r.json();reviews.innerHTML=d.reviews.length?d.reviews.map(v=>'<article class="review-card"><div class="review-stars">'+("★".repeat(Number(v.rating)))+("☆".repeat(5-Number(v.rating)))+'</div><b>'+escapeEco(v.customer_name)+'</b>'+(v.verified_purchase?'<span class="verified-review">Verified purchase</span>':"")+'<p>'+escapeEco(v.review_text)+'</p></article>').join(""):'<p class="demo-note">No published reviews yet. You can be the first to share a review.</p>';}}catch{}
+}
+loadPublicCommunity();
