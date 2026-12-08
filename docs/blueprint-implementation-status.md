@@ -13,7 +13,7 @@ This file tracks the three supplied blueprint images. A feature is only called c
 - Product fields now support descriptions, specification JSON, variants, warranty months, video URL and 3D model URL; product detail pages can embed MP4 previews and interactive GLB/GLTF 3D/AR models, and a shoppable product-video gallery lists supplied clips.
 - Curated product bundles with admin creation and server-side bundle discount calculation when all required items are in the order.
 - Product-specific price alert requests with explicit SMS/email channel consent and an admin queue; automatic delivery is not active.
-- Gift-wrap requests and personal messages are captured with COD orders; staff must confirm availability and any extra fee.
+- Gift-wrap requests, selected style (Classic Gold / Midnight Navy / no preference) and personal messages are captured with COD orders and shown to staff; gift-wrap availability and any extra fee must be confirmed manually.
 
 ## Customer care and business ecosystem
 
@@ -56,6 +56,6 @@ This file tracks the three supplied blueprint images. A feature is only called c
 ## Production launch gate
 
 - Keep `CHECKOUT_ENABLED=false` until the Render service authenticates to Neon, actual delivery charges are entered, real product catalogue/stock is verified and a complete COD test order passes.
-- The production Neon schema currently contains migrations 001 through 014. Store-management, gift-wrap, customer identity, RLS, loyalty, customer API and after-sales migrations were applied and tested on a separate Neon branch.
+- The production Neon schema currently contains migrations 001 through 015; migration 015 for gift-wrap style was applied and verified. Store-management, gift-wrap, customer identity, RLS, loyalty, customer API and after-sales migrations were applied and tested on a separate Neon branch.
 - The latest observed Render database connection error was PostgreSQL `28P01` (invalid password). Do not claim production database-backed forms, admin lists or checkout are live until the connection succeeds and health reports `database: connected`.
 - Do not claim payment gateway, automated refunds, courier GPS, SMS/WhatsApp automation or AI features are active until their providers and credentials are configured and end-to-end tested.
