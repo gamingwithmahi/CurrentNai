@@ -114,6 +114,10 @@ app.get(["/health", "/api/health"], async (req, res) => {
 
 app.use("/api", apiLimiter);
 
+app.get("/api/bundles",async(req,res,next)=>{
+  if(!pool)return res.json({bundles:[]});
+  try{const r=await pool.query("SELECT b.id,b.slug,b.title,b.description,b.discount_bdt,COALESCE(json_agg(json_build_object('id',p.id,'name',p.name,'price_bdt',p.price_bdt,'image_url',p.image_url,'quantity',bi.quantity) ORDER BY p.name) FILTER (WHERE p.id IS NOT NULL),'[]'::json) AS items FROM product_bundles b JOIN product_bundle_items bi ON bi.bundle_id=b.id JOIN products p ON p.id=bi.product_id WHERE b.is_published=TRUE AND p.is_published=TRUE AND p.is_active=TRUE GROUP BY b.id ORDER BY b.created_at DESC LIMIT 20");res.setHeader("Cache-Control","public, max-age=120");return res.json({bundles:r.rows});}catch(error){return next(error);}
+});
 app.get("/api/products", async (req, res, next) => {
   if (!pool) {
     return res.status(503).json({ error: "Product catalogue is not connected yet." });
@@ -283,6 +287,10 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
       }
       couponId = Number(coupon.id);
     }
+    const bundleRows=await client.query("SELECT b.id,b.discount_bdt,COALESCE(json_agg(json_build_object('product_id',bi.product_id,'quantity',bi.quantity)),'[]'::json) AS items FROM product_bundles b JOIN product_bundle_items bi ON bi.bundle_id=b.id WHERE b.is_published=TRUE GROUP BY b.id");
+    let bundleDiscount=0;
+    for(const bundle of bundleRows.rows){const items=Array.isArray(bundle.items)?bundle.items:JSON.parse(bundle.items);if(items.every(item=>(quantities.get(Number(item.product_id))||0)>=Number(item.quantity)))bundleDiscount=Math.max(bundleDiscount,Number(bundle.discount_bdt));}
+    discount=Math.min(subtotal,discount+bundleDiscount);
     const total = subtotal + deliveryFee - discount;
     if (!Number.isSafeInteger(total) || total < 1) {
       await client.query("ROLLBACK");
@@ -541,6 +549,24 @@ app.patch("/api/admin/orders/:orderNumber/status", adminLimiter, requireAdmin, a
   }
 });
 
+
+app.get("/api/admin/bundles",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT b.id,b.slug,b.title,b.description,b.discount_bdt,b.is_published,COALESCE(array_agg(bi.product_id) FILTER(WHERE bi.product_id IS NOT NULL),'{}') AS product_ids FROM product_bundles b LEFT JOIN product_bundle_items bi ON bi.bundle_id=b.id GROUP BY b.id ORDER BY b.created_at DESC");return res.json({bundles:r.rows});}catch(error){return next(error);}
+});
+app.post("/api/admin/bundles",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const b=req.body||{},slug=safeText(b.slug,160).toLowerCase(),title=safeText(b.title,180),description=safeText(b.description,1000),discount=Number(b.discount_bdt),ids=Array.isArray(b.product_ids)?[...new Set(b.product_ids.map(Number))]:[];
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||title.length<3||ids.length<2||ids.length>5||ids.some(id=>!Number.isSafeInteger(id)||id<1)||!Number.isSafeInteger(discount)||discount<1||discount>100000000)return res.status(400).json({error:"Enter a valid bundle with 2–5 product IDs and a positive discount."});
+  const client=await pool.connect();
+  try{await client.query("BEGIN");const p=await client.query("SELECT id,price_bdt FROM products WHERE id=ANY($1::bigint[]) AND is_published=TRUE AND is_active=TRUE FOR SHARE",[ids]);if(p.rowCount!==ids.length)throw Object.assign(new Error("Every bundle product must be published and active."),{status:400});const sum=p.rows.reduce((n,x)=>n+Number(x.price_bdt),0);if(discount>=sum)throw Object.assign(new Error("Bundle discount must be lower than the combined product price."),{status:400});const bres=await client.query("INSERT INTO product_bundles(slug,title,description,discount_bdt,is_published) VALUES($1,$2,$3,$4,$5) RETURNING id,slug,title,discount_bdt,is_published",[slug,title,description,discount,b.is_published===true]);for(const id of ids)await client.query("INSERT INTO product_bundle_items(bundle_id,product_id,quantity) VALUES($1,$2,1)",[bres.rows[0].id,id]);await client.query("COMMIT");return res.status(201).json({bundle:bres.rows[0]});}catch(error){await client.query("ROLLBACK").catch(()=>{});if(error.code==="23505")return res.status(409).json({error:"That bundle slug already exists."});if(error.status===400)return res.status(400).json({error:error.message});return next(error);}finally{client.release();}
+});
+app.patch("/api/admin/bundles/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id),active=req.body&&req.body.is_published;
+  if(!Number.isSafeInteger(id)||id<1||typeof active!=="boolean")return res.status(400).json({error:"Invalid bundle update."});
+  try{const r=await pool.query("UPDATE product_bundles SET is_published=$1,updated_at=NOW() WHERE id=$2 RETURNING id,is_published",[active,id]);if(!r.rowCount)return res.status(404).json({error:"Bundle not found."});return res.json({bundle:r.rows[0]});}catch(error){return next(error);}
+});
 
 app.get("/api/admin/products", adminLimiter, requireAdmin, async (req, res, next) => {
   if (!pool) return res.status(503).json({ error: "Product database is unavailable." });
