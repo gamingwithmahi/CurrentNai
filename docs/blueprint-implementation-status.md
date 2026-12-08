@@ -11,8 +11,8 @@ This file tracks the three supplied blueprint images. A feature is only called c
 - Delivery zones, coupons and promotion popups.
 - Secure admin username/password session and phone image upload to Neon Object Storage (requires valid storage credentials).
 - Product fields now support descriptions, specification JSON, variants, warranty months, video URL and 3D model URL.
-- Curated product bundles with server-side bundle discount calculation.
-- Product-specific price alert requests with explicit channel consent.
+- Curated product bundles with admin creation and server-side bundle discount calculation when all required items are in the order.
+- Product-specific price alert requests with explicit SMS/email channel consent and an admin queue; automatic delivery is not active.
 
 ## Customer care and business ecosystem
 
@@ -23,11 +23,12 @@ This file tracks the three supplied blueprint images. A feature is only called c
 - B2B, affiliate/reseller and career application intake with admin review.
 - Trade-in request intake and manual quote/status workflow.
 - Warranty registry lookup requires both serial number and the registered phone number.
-- Customer order tracking displays internal status history.
+- Customer order tracking displays internal status history and, when supplied by staff, a courier name, tracking code and external courier tracking URL.
 
 ## Smart shopping and planning
 
 - Budget/category gadget finder over published live catalogue.
+- Gemini shopping concierge text and photo-search endpoints are integrated with server-side key protection and rate limits; they remain dormant until `GEMINI_API_KEY` is configured. The browser voice search is separate and uses the browser's Speech Recognition support.
 - Browser speech-recognition search where the browser supports it and the customer grants microphone permission.
 - EMI calculator is an estimate only; it is not a bank offer, approval or a representation that 0% financing is available.
 - Product specifications, variants and linked media appear in the product detail view when admins populate those fields.
@@ -41,9 +42,9 @@ This file tracks the three supplied blueprint images. A feature is only called c
 - Refund execution, courier pickup booking and automatic return/refund processing.
 - Live courier GPS map, courier status webhooks and live tracking integrations.
 - Automated SMS, WhatsApp and email price-drop notifications.
-- 360-degree interactive product viewer and AR preview; verified GLB/GLTF product assets and a viewer integration are still needed.
+- 360-degree interactive product viewer and AR preview; product model URLs can be stored and linked, but a verified GLB/GLTF asset and an embedded viewer integration are still needed.
 - Shoppable reels, unboxing/video library and user-generated media gallery need approved media and moderation.
-- AI conversational sales assistant and image/visual product search need a configured AI provider and usage/safety controls. The current finder is deterministic filtering, not an AI assistant.
+- AI concierge and image-based product discovery code is present, but it is not operational until a Gemini API key is configured and an end-to-end live catalogue test passes. The separate rule-based finder is deterministic filtering, not AI.
 - EMI/0% instalment partnerships require confirmed banks, terms, fees and eligibility rules.
 - IMEI authenticity checks require an authoritative manufacturer/distributor registry; the current warranty lookup only checks records manually entered by the store.
 - Production Cloudflare/DNS, analytics IDs and SEO verification need owner domain/provider settings.
