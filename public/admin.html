@@ -27,7 +27,7 @@
   <label>Compare-at price (BDT)<input name="compare_at_price_bdt" type="number" min="1"></label>
   <label>Available stock<input name="stock_quantity" type="number" min="0" required value="0"></label>
   <label>Upload image from phone (JPG, PNG, WebP · max 5 MB)<input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp"></label><label>Image URL<input name="image_url" type="url" placeholder="Upload image or paste HTTPS URL"></label>
-  <label class="wide">Description<textarea name="description" rows="3" maxlength="3000"></textarea></label>
+  <label class="wide">Description<textarea name="description" rows="3" maxlength="3000"></textarea></label><label>Warranty months<input name="warranty_months" type="number" min="0" max="120" value="0"></label><label>3D model URL (GLB/GLTF)<input name="model_3d_url" type="url" placeholder="HTTPS model URL"></label><label>Unboxing / video URL<input name="video_url" type="url" placeholder="HTTPS video URL"></label><label class="wide">Specifications JSON<textarea name="specifications" rows="3" placeholder='{"Display":"6.7 inch","Battery":"5000 mAh"}'></textarea></label><label class="wide">Variants JSON<textarea name="variants" rows="3" placeholder='[{"name":"Color","options":["Black","Silver"]}]'>[]</textarea></label>
   <label><span><input name="is_published" type="checkbox"> Publish to storefront</span></label>
   <div class="wide"><button class="admin-btn" type="submit">Save product</button> <button class="admin-btn secondary" type="button" id="cancelProductEdit" hidden>Cancel edit</button></div>
  </form>
