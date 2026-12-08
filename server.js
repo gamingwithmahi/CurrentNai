@@ -231,12 +231,6 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
 
     const byId = new Map(products.rows.map((product) => [Number(product.id), product]));
     let subtotal = 0;
-    await client.query(
-      `INSERT INTO order_status_events (order_id, from_status, to_status, actor_type)
-       SELECT id, NULL, 'pending_review', 'system' FROM orders WHERE order_number = $1`,
-      [orderNumber]
-    );
-
     for (const [productId, quantity] of quantities) {
       const product = byId.get(productId);
       if (Number(product.stock_quantity) < quantity) {
@@ -266,6 +260,7 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
        RETURNING order_number, status, total_bdt`,
       [orderNumber, idempotencyKey, customerName, phone, address, district, subtotal, deliveryFee, total]
     );
+    await client.query("INSERT INTO order_status_events (order_id,from_status,to_status,actor_type) VALUES ((SELECT id FROM orders WHERE order_number=$1),NULL,'pending_review','system')",[orderNumber]);
 
     for (const [productId, quantity] of quantities) {
       const product = byId.get(productId);
@@ -571,6 +566,106 @@ app.patch("/api/admin/products/:id", adminLimiter, requireAdmin, async (req, res
     if (error.code === "23505") return res.status(409).json({ error: "That SKU or product slug is already in use." });
     return next(error);
   }
+});
+
+
+// Store management APIs: delivery zones, coupons, promotions and durable image uploads.
+const IMAGE_BUCKET = process.env.PRODUCT_IMAGE_BUCKET || "currentnai-product-images";
+function imageStorageReady() {
+  return Boolean(process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY && process.env.AWS_ENDPOINT_URL_S3 && process.env.AWS_REGION);
+}
+let imageS3Client;
+function getImageS3Client() {
+  if (!imageStorageReady()) return null;
+  if (!imageS3Client) {
+    const { S3Client } = require("@aws-sdk/client-s3");
+    imageS3Client = new S3Client({ region: process.env.AWS_REGION, endpoint: process.env.AWS_ENDPOINT_URL_S3, forcePathStyle: true,
+      credentials: { accessKeyId: process.env.AWS_ACCESS_KEY_ID, secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY } });
+  }
+  return imageS3Client;
+}
+function normalizeZone(value) {
+  const zone = safeText(value, 30).toLowerCase();
+  return ["dhaka", "chattogram", "rest"].includes(zone) ? zone : null;
+}
+app.get("/api/delivery-settings", async (req,res,next) => {
+  if (!pool) return res.status(503).json({error:"Delivery settings are not connected yet."});
+  try { const r=await pool.query("SELECT zone,label,fee_bdt FROM delivery_settings WHERE is_active=TRUE ORDER BY sort_order"); res.setHeader("Cache-Control","public, max-age=60"); return res.json({zones:r.rows}); }
+  catch(error){return next(error);}
+});
+app.get("/api/admin/delivery-settings",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{return res.json({zones:(await pool.query("SELECT zone,label,fee_bdt,is_active FROM delivery_settings ORDER BY sort_order")).rows);}catch(error){return next(error);}
+});
+app.patch("/api/admin/delivery-settings/:zone",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const zone=normalizeZone(req.params.zone),fee=Number(req.body&&req.body.fee_bdt);
+  if(!zone||!Number.isSafeInteger(fee)||fee<0||fee>100000)return res.status(400).json({error:"Enter a valid delivery zone and fee."});
+  try{const r=await pool.query("UPDATE delivery_settings SET fee_bdt=$1,updated_at=NOW() WHERE zone=$2 RETURNING zone,label,fee_bdt,is_active",[fee,zone]);if(!r.rowCount)return res.status(404).json({error:"Delivery zone not found."});return res.json({zone:r.rows[0]});}catch(error){return next(error);}
+});
+app.get("/api/admin/coupons",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{return res.json({coupons:(await pool.query("SELECT id,code,discount_type,discount_value,min_order_bdt,max_discount_bdt,max_uses,max_uses_per_customer,uses_count,starts_at,ends_at,is_active FROM coupons ORDER BY created_at DESC LIMIT 200")).rows});}catch(error){return next(error);}
+});
+function validateCoupon(body){
+  const code=safeText(body.code,32).toUpperCase(),type=safeText(body.discount_type,10),value=Number(body.discount_value);
+  const min=Number(body.min_order_bdt||0),maxDiscount=body.max_discount_bdt===""||body.max_discount_bdt==null?null:Number(body.max_discount_bdt);
+  const maxUses=body.max_uses===""||body.max_uses==null?null:Number(body.max_uses),perCustomer=Number(body.max_uses_per_customer||1);
+  const starts=body.starts_at?new Date(body.starts_at):null,ends=body.ends_at?new Date(body.ends_at):null;
+  if(!/^[A-Z0-9][A-Z0-9_-]{2,31}$/.test(code)||!["percent","fixed"].includes(type)||!Number.isSafeInteger(value)||value<1||(type==="percent"&&value>100)||!Number.isSafeInteger(min)||min<0||(maxDiscount!==null&&(!Number.isSafeInteger(maxDiscount)||maxDiscount<1))||(maxUses!==null&&(!Number.isSafeInteger(maxUses)||maxUses<1))||!Number.isSafeInteger(perCustomer)||perCustomer<1||perCustomer>100||(starts&&!Number.isFinite(starts.getTime()))||(ends&&!Number.isFinite(ends.getTime()))||(starts&&ends&&starts>=ends))return {error:"Check the coupon code, discount and usage limits."};
+  return {fields:{code,type,value,min,maxDiscount,maxUses,perCustomer,starts,ends,active:body.is_active!==false}};
+}
+app.post("/api/admin/coupons",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const v=validateCoupon(req.body||{});if(v.error)return res.status(400).json({error:v.error});const f=v.fields;
+  try{const r=await pool.query("INSERT INTO coupons(code,discount_type,discount_value,min_order_bdt,max_discount_bdt,max_uses,max_uses_per_customer,starts_at,ends_at,is_active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,code,discount_type,discount_value,min_order_bdt,max_discount_bdt,max_uses,max_uses_per_customer,uses_count,starts_at,ends_at,is_active",[f.code,f.type,f.value,f.min,f.maxDiscount,f.maxUses,f.perCustomer,f.starts,f.ends,f.active]);return res.status(201).json({coupon:r.rows[0]});}catch(error){if(error.code==="23505")return res.status(409).json({error:"That coupon code already exists."});return next(error);}
+});
+app.patch("/api/admin/coupons/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid coupon ID."});
+  const body=req.body||{};
+  if(Object.keys(body).length===1&&typeof body.is_active==="boolean"){try{const r=await pool.query("UPDATE coupons SET is_active=$1,updated_at=NOW() WHERE id=$2 RETURNING id,code,is_active",[body.is_active,id]);if(!r.rowCount)return res.status(404).json({error:"Coupon not found."});return res.json({coupon:r.rows[0]});}catch(error){return next(error);}}
+  const v=validateCoupon(body);if(v.error)return res.status(400).json({error:v.error});const f=v.fields;
+  try{const r=await pool.query("UPDATE coupons SET code=$1,discount_type=$2,discount_value=$3,min_order_bdt=$4,max_discount_bdt=$5,max_uses=$6,max_uses_per_customer=$7,starts_at=$8,ends_at=$9,is_active=$10,updated_at=NOW() WHERE id=$11 RETURNING id,code,discount_type,discount_value,min_order_bdt,max_discount_bdt,max_uses,max_uses_per_customer,uses_count,starts_at,ends_at,is_active",[f.code,f.type,f.value,f.min,f.maxDiscount,f.maxUses,f.perCustomer,f.starts,f.ends,f.active,id]);if(!r.rowCount)return res.status(404).json({error:"Coupon not found."});return res.json({coupon:r.rows[0]});}catch(error){if(error.code==="23505")return res.status(409).json({error:"That coupon code already exists."});return next(error);}
+});
+app.get("/api/promotions",async(req,res,next)=>{
+  if(!pool)return res.json({promotions:[]});
+  try{const r=await pool.query("SELECT id,title,body,image_url,cta_label,cta_url,starts_at,ends_at FROM promotions WHERE is_active=TRUE AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>=NOW()) ORDER BY priority DESC,id DESC LIMIT 5");res.setHeader("Cache-Control","public, max-age=60");return res.json({promotions:r.rows});}catch(error){return next(error);}
+});
+app.get("/api/admin/promotions",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{return res.json({promotions:(await pool.query("SELECT * FROM promotions ORDER BY created_at DESC LIMIT 100")).rows);}catch(error){return next(error);}
+});
+function validatePromotion(body){
+  const title=safeText(body.title,120),bodyText=safeText(body.body,500),image=safeText(body.image_url,1000),ctaLabel=safeText(body.cta_label,40),ctaUrl=safeText(body.cta_url,500);
+  const starts=body.starts_at?new Date(body.starts_at):null,ends=body.ends_at?new Date(body.ends_at):null;
+  if(title.length<2||!bodyText||(image&&!/^https:\/\/[^\s]+$/i.test(image))||(ctaUrl&&!/^https:\/\/[^\s]+$/i.test(ctaUrl))||(starts&&!Number.isFinite(starts.getTime()))||(ends&&!Number.isFinite(ends.getTime()))||(starts&&ends&&starts>=ends))return {error:"Enter a valid promotion title, message, HTTPS links and schedule."};
+  return {fields:{title,bodyText,image,ctaLabel,ctaUrl,starts,ends,active:body.is_active===true,priority:Number.isSafeInteger(Number(body.priority))?Math.max(0,Math.min(100,Number(body.priority))):0}};
+}
+app.post("/api/admin/promotions",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const v=validatePromotion(req.body||{});if(v.error)return res.status(400).json({error:v.error});const f=v.fields;
+  try{const r=await pool.query("INSERT INTO promotions(title,body,image_url,cta_label,cta_url,starts_at,ends_at,is_active,priority) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",[f.title,f.bodyText,f.image,f.ctaLabel,f.ctaUrl,f.starts,f.ends,f.active,f.priority]);return res.status(201).json({promotion:r.rows[0]});}catch(error){return next(error);}
+});
+app.patch("/api/admin/promotions/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid promotion ID."});
+  const v=validatePromotion(req.body||{});if(v.error)return res.status(400).json({error:v.error});const f=v.fields;
+  try{const r=await pool.query("UPDATE promotions SET title=$1,body=$2,image_url=$3,cta_label=$4,cta_url=$5,starts_at=$6,ends_at=$7,is_active=$8,priority=$9,updated_at=NOW() WHERE id=$10 RETURNING *",[f.title,f.bodyText,f.image,f.ctaLabel,f.ctaUrl,f.starts,f.ends,f.active,f.priority,id]);if(!r.rowCount)return res.status(404).json({error:"Promotion not found."});return res.json({promotion:r.rows[0]});}catch(error){return next(error);}
+});
+app.post("/api/admin/uploads/presign",adminLimiter,requireAdmin,async(req,res)=>{
+  const mime=safeText(req.body&&req.body.content_type,40).toLowerCase(),size=Number(req.body&&req.body.size);
+  const extensions={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+  if(!extensions[mime]||!Number.isSafeInteger(size)||size<1||size>5*1024*1024)return res.status(400).json({error:"Choose a JPG, PNG or WebP image up to 5 MB."});
+  if(!imageStorageReady())return res.status(503).json({error:"Image storage credentials are not connected to the live service yet."});
+  try{
+    const {PutObjectCommand}=require("@aws-sdk/client-s3"),{getSignedUrl}=require("@aws-sdk/s3-request-presigner");
+    const key="products/"+crypto.randomUUID()+"."+extensions[mime];
+    const command=new PutObjectCommand({Bucket:IMAGE_BUCKET,Key:key,ContentType:mime,ContentLength:size,CacheControl:"public, max-age=31536000, immutable"});
+    const uploadUrl=await getSignedUrl(getImageS3Client(),command,{expiresIn:300});
+    const endpoint=new URL(process.env.AWS_ENDPOINT_URL_S3);endpoint.pathname=endpoint.pathname.replace(/\/$/,"")+"/"+IMAGE_BUCKET+"/"+key.split("/").map(encodeURIComponent).join("/");
+    return res.json({uploadUrl,publicUrl:endpoint.toString(),key,headers:{"Content-Type":mime}});
+  }catch(error){console.error(JSON.stringify({event:"image_upload_sign_failed",code:error.code||"unknown"}));return res.status(503).json({error:"Could not prepare image upload."});}
 });
 
 app.get("/admin", (req, res) => res.sendFile(path.join(ROOT, "admin.html")));
