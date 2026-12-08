@@ -4,13 +4,15 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { Pool } = require("pg");
 
-if (!process.env.DATABASE_URL) {
-  console.error("DATABASE_URL is required. No migration was run.");
+const migrationUrl = process.env.MIGRATION_DATABASE_URL || process.env.DATABASE_URL;
+
+if (!migrationUrl) {
+  console.error("MIGRATION_DATABASE_URL (or DATABASE_URL for local development) is required. No migration was run.");
   process.exit(1);
 }
 
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: migrationUrl,
   max: 1,
   connectionTimeoutMillis: 5000,
   ssl: process.env.PGSSL === "true" ? { rejectUnauthorized: true } : undefined
