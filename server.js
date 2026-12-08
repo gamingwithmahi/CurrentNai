@@ -738,6 +738,85 @@ app.get("/api/promotions",async(req,res,next)=>{
   if(!pool)return res.json({promotions:[]});
   try{const r=await pool.query("SELECT id,title,body,image_url,cta_label,cta_url,starts_at,ends_at FROM promotions WHERE is_active=TRUE AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>=NOW()) ORDER BY priority DESC,id DESC LIMIT 5");res.setHeader("Cache-Control","public, max-age=60");return res.json({promotions:r.rows});}catch(error){return next(error);}
 });
+const publicFormLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, limit: 8, standardHeaders: "draft-8", legacyHeaders: false,
+  message: { error: "Too many submissions. Please try again later." }
+});
+const validEmail = value => !value || (/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(value) && value.length <= 254);
+
+app.get("/api/faqs", async (req,res,next) => {
+  if(!pool)return res.json({faqs:[]});
+  try{const r=await pool.query("SELECT id,category,question,answer FROM faqs WHERE is_published=TRUE ORDER BY sort_order,id LIMIT 100");res.setHeader("Cache-Control","public, max-age=300");return res.json({faqs:r.rows});}catch(error){return next(error);}
+});
+app.get("/api/articles", async (req,res,next) => {
+  if(!pool)return res.json({articles:[]});
+  try{const r=await pool.query("SELECT id,slug,title,excerpt,cover_image_url,author_name,published_at FROM articles WHERE is_published=TRUE ORDER BY published_at DESC NULLS LAST,id DESC LIMIT 30");res.setHeader("Cache-Control","public, max-age=300");return res.json({articles:r.rows});}catch(error){return next(error);}
+});
+app.get("/api/reviews", async (req,res,next) => {
+  if(!pool)return res.json({reviews:[]});
+  try{const r=await pool.query("SELECT id,product_id,customer_name,rating,review_text,verified_purchase,created_at FROM customer_reviews WHERE is_published=TRUE ORDER BY created_at DESC LIMIT 30");res.setHeader("Cache-Control","public, max-age=120");return res.json({reviews:r.rows});}catch(error){return next(error);}
+});
+app.post("/api/support/requests",publicFormLimiter,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Support requests are temporarily unavailable."});
+  if(!isAllowedBrowserOrigin(req)||req.get("sec-fetch-site")==="cross-site")return res.status(403).json({error:"Request origin could not be verified."});
+  const b=req.body||{},type=safeText(b.request_type,20),name=safeText(b.name,100),phone=normalizeBdPhone(b.phone),email=safeText(b.email,254).toLowerCase();
+  const order=safeText(b.order_number,40).toUpperCase(),product=safeText(b.product_name,180),serial=safeText(b.serial_number,100),subject=safeText(b.subject,160),message=safeText(b.message,3000);
+  if(safeText(b.website,120))return res.status(400).json({error:"Invalid submission."});
+  if(!["return","warranty","repair","service","contact"].includes(type)||name.length<2||!phone||!validEmail(email)||message.length<10)return res.status(400).json({error:"Please complete the required fields with valid contact details."});
+  try{const r=await pool.query("INSERT INTO support_requests(request_type,customer_name,phone,email,order_number,product_name,serial_number,subject,message) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,request_type,status,created_at",[type,name,phone,email,order,product,serial,subject,message]);return res.status(201).json({request:r.rows[0],message:"Your request has been received. Keep your reference number for follow-up."});}catch(error){return next(error);}
+});
+app.post("/api/reviews",publicFormLimiter,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Reviews are temporarily unavailable."});
+  if(!isAllowedBrowserOrigin(req)||req.get("sec-fetch-site")==="cross-site")return res.status(403).json({error:"Request origin could not be verified."});
+  const b=req.body||{},name=safeText(b.name,100),phone=normalizeBdPhone(b.phone),rating=Number(b.rating),review=safeText(b.review_text,1500),productId=b.product_id?Number(b.product_id):null;
+  if(safeText(b.website,120))return res.status(400).json({error:"Invalid submission."});
+  if(name.length<2||!phone||!Number.isInteger(rating)||rating<1||rating>5||review.length<10||(productId!==null&&(!Number.isSafeInteger(productId)||productId<1)))return res.status(400).json({error:"Enter your name, valid phone, a 1–5 star rating and a review of at least 10 characters."});
+  try{if(productId){const p=await pool.query("SELECT 1 FROM products WHERE id=$1",[productId]);if(!p.rowCount)return res.status(404).json({error:"Product not found."});}
+    const r=await pool.query("INSERT INTO customer_reviews(product_id,customer_name,phone,rating,review_text,verified_purchase,is_published) VALUES($1,$2,$3,$4,$5,FALSE,FALSE) RETURNING id,created_at",[productId,name,phone,rating,review]);
+    return res.status(201).json({review:{id:r.rows[0].id,status:"pending_moderation",created_at:r.rows[0].created_at},message:"Thank you. Your review will appear after moderation."});
+  }catch(error){return next(error);}
+});
+app.post("/api/business/leads",publicFormLimiter,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Applications are temporarily unavailable."});
+  if(!isAllowedBrowserOrigin(req)||req.get("sec-fetch-site")==="cross-site")return res.status(403).json({error:"Request origin could not be verified."});
+  const b=req.body||{},type=safeText(b.lead_type,20),name=safeText(b.name,100),phone=normalizeBdPhone(b.phone),email=safeText(b.email,254).toLowerCase(),org=safeText(b.organization,180),details=safeText(b.details,3000);
+  if(safeText(b.website,120))return res.status(400).json({error:"Invalid submission."});
+  if(!["b2b","affiliate","career"].includes(type)||name.length<2||!phone||!validEmail(email)||details.length<10)return res.status(400).json({error:"Please complete the required fields with valid contact details."});
+  try{const r=await pool.query("INSERT INTO business_leads(lead_type,name,phone,email,organization,details) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,status,created_at",[type,name,phone,email,org,details]);return res.status(201).json({application:{id:r.rows[0].id,status:r.rows[0].status},message:"Thank you. Your application has been received."});}catch(error){return next(error);}
+});
+
+app.get("/api/admin/support-requests",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const status=safeText(req.query.status,20);
+  try{const r=await pool.query("SELECT id,request_type,customer_name,phone,email,order_number,product_name,serial_number,subject,message,status,admin_note,created_at FROM support_requests WHERE ($1='' OR status=$1) ORDER BY created_at DESC LIMIT 100",[status]);return res.json({requests:r.rows});}catch(error){return next(error);}
+});
+app.patch("/api/admin/support-requests/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id),status=safeText(req.body&&req.body.status,20),note=safeText(req.body&&req.body.admin_note,3000);
+  if(!Number.isSafeInteger(id)||id<1||!["open","in_review","waiting_customer","approved","rejected","resolved","closed"].includes(status))return res.status(400).json({error:"Invalid request update."});
+  try{const r=await pool.query("UPDATE support_requests SET status=$1,admin_note=$2,updated_at=NOW() WHERE id=$3 RETURNING id,status,admin_note",[status,note,id]);if(!r.rowCount)return res.status(404).json({error:"Request not found."});return res.json({request:r.rows[0]});}catch(error){return next(error);}
+});
+app.get("/api/admin/reviews",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT id,product_id,customer_name,phone,rating,review_text,verified_purchase,is_published,created_at FROM customer_reviews ORDER BY created_at DESC LIMIT 100");return res.json({reviews:r.rows});}catch(error){return next(error);}
+});
+app.patch("/api/admin/reviews/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id),published=req.body&&req.body.is_published;
+  if(!Number.isSafeInteger(id)||id<1||typeof published!=="boolean")return res.status(400).json({error:"Invalid review update."});
+  try{const r=await pool.query("UPDATE customer_reviews SET is_published=$1,moderated_at=NOW() WHERE id=$2 RETURNING id,is_published",[published,id]);if(!r.rowCount)return res.status(404).json({error:"Review not found."});return res.json({review:r.rows[0]});}catch(error){return next(error);}
+});
+app.get("/api/admin/business-leads",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  try{const r=await pool.query("SELECT id,lead_type,name,phone,email,organization,details,status,admin_note,created_at FROM business_leads ORDER BY created_at DESC LIMIT 100");return res.json({leads:r.rows});}catch(error){return next(error);}
+});
+app.patch("/api/admin/business-leads/:id",adminLimiter,requireAdmin,async(req,res,next)=>{
+  if(!pool)return res.status(503).json({error:"Database is unavailable."});
+  const id=Number(req.params.id),status=safeText(req.body&&req.body.status,20),note=safeText(req.body&&req.body.admin_note,3000);
+  if(!Number.isSafeInteger(id)||id<1||!["new","reviewing","contacted","accepted","rejected","closed"].includes(status))return res.status(400).json({error:"Invalid application update."});
+  try{const r=await pool.query("UPDATE business_leads SET status=$1,admin_note=$2,updated_at=NOW() WHERE id=$3 RETURNING id,status,admin_note",[status,note,id]);if(!r.rowCount)return res.status(404).json({error:"Application not found."});return res.json({lead:r.rows[0]});}catch(error){return next(error);}
+});
+
 app.get("/api/admin/promotions",adminLimiter,requireAdmin,async(req,res,next)=>{
   if(!pool)return res.status(503).json({error:"Database is unavailable."});
   try{return res.json({promotions:(await pool.query("SELECT * FROM promotions ORDER BY created_at DESC LIMIT 100")).rows});}catch(error){return next(error);}
