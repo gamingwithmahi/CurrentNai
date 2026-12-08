@@ -37,7 +37,8 @@ This file tracks the three supplied blueprint images. A feature is only called c
 
 ## Not yet operational / external dependencies
 
-- Customer sign-in, saved addresses, customer order dashboard and authenticated profile.
+- Customer sign-in and authenticated profile UI are not yet integrated. Neon Managed Better Auth has been provisioned on the production branch with email OTP and the Render origin trusted, but new sign-ups are deliberately disabled until the customer UI is implemented and production SMTP branding/delivery is configured.
+- Saved addresses, customer order dashboard and account-linked order history still need the customer identity layer and verified phone-to-order linking.
 - VIP membership tiers, points wallet, reward redemption, birthday benefits and member-only offers.
 - Refund execution, courier pickup booking and automatic return/refund processing.
 - Live courier GPS map, courier status webhooks and live tracking integrations.
