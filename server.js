@@ -205,6 +205,8 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
   const district = safeText(body.district, 80);
   const deliveryZone = normalizeZone(body.deliveryZone) || (district.toLowerCase() === "dhaka" ? "dhaka" : district.toLowerCase() === "chattogram" ? "chattogram" : "rest");
   const couponCode = safeText(body.couponCode, 32).toUpperCase();
+  const giftWrapRequested = body.giftWrap === true;
+  const giftMessage = safeText(body.giftMessage, 500);
   const idempotencyKey = safeText(req.get("idempotency-key") || body.idempotencyKey, 120);
   const items = Array.isArray(body.items) ? body.items : [];
 
@@ -326,10 +328,10 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
       `INSERT INTO orders
         (order_number, idempotency_key, customer_name, phone, delivery_address,
          district, delivery_zone, coupon_id, coupon_code, discount_bdt,
-         payment_method, payment_status, status, subtotal_bdt, delivery_fee_bdt, total_bdt)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'cod','unpaid','pending_review',$11,$12,$13)
+         payment_method, payment_status, status, subtotal_bdt, delivery_fee_bdt, total_bdt, gift_wrap_requested, gift_message)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'cod','unpaid','pending_review',$11,$12,$13,$14,$15)
        RETURNING order_number, status, total_bdt`,
-      [orderNumber, idempotencyKey, customerName, phone, address, district, deliveryZone, couponId, couponCode || null, discount, subtotal, deliveryFee, total]
+      [orderNumber, idempotencyKey, customerName, phone, address, district, deliveryZone, couponId, couponCode || null, discount, subtotal, deliveryFee, total, giftWrapRequested, giftMessage]
     );
     if (couponId) {
       await client.query("UPDATE coupons SET uses_count=uses_count+1,updated_at=NOW() WHERE id=$1", [couponId]);
@@ -490,7 +492,7 @@ app.get("/api/admin/orders", adminLimiter, requireAdmin, async (req, res, next) 
     const result = await pool.query(
       `SELECT o.id, o.order_number, o.customer_name, o.phone, o.delivery_address,
               o.district, o.payment_method, o.payment_status, o.status,
-              o.subtotal_bdt, o.delivery_fee_bdt, o.discount_bdt, o.total_bdt, o.courier_name, o.courier_tracking_code, o.courier_tracking_url, o.created_at,
+              o.subtotal_bdt, o.delivery_fee_bdt, o.discount_bdt, o.total_bdt, o.courier_name, o.courier_tracking_code, o.courier_tracking_url, o.gift_wrap_requested, o.gift_message, o.created_at,
               COALESCE(json_agg(json_build_object(
                 'product_name', oi.product_name,
                 'unit_price_bdt', oi.unit_price_bdt,
