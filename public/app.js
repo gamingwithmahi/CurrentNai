@@ -242,3 +242,8 @@ document.getElementById("videoGallery")?.addEventListener("click",event=>{
  if(card){card.click();document.getElementById("products").scrollIntoView({behavior:"smooth"});}
 });
 loadProductVideoGallery();
+
+document.getElementById("faqSearch")?.addEventListener("input",event=>{
+ const query=event.target.value.trim().toLowerCase();
+ document.querySelectorAll("#faqList .faq-item").forEach(item=>{item.hidden=!item.textContent.toLowerCase().includes(query);});
+});
