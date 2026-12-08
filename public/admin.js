@@ -32,7 +32,6 @@ $("loginForm").addEventListener("submit",async e=>{
  e.preventDefault();
  try{
   await api("/api/admin/login",{method:"POST",body:JSON.stringify({username:$("adminUsername").value,password:$("adminPassword").value})});
-  await api("/api/admin/orders?limit=1");
   $("adminPassword").value="";$("loginPanel").hidden=true;$("ordersPanel").hidden=false;await loadOrders();
  }catch(err){$("adminPassword").value="";setMessage("loginMessage",err.message);}
 });
@@ -76,4 +75,4 @@ $("productList").addEventListener("click",async e=>{
  catch(err){$("productMessage").textContent=err.message;}
 });
 
-api("/api/admin/orders?limit=1").then(()=>{$("loginPanel").hidden=true;$("ordersPanel").hidden=false;loadOrders();}).catch(()=>{});
+api("/api/admin/session").then(()=>{$("loginPanel").hidden=true;$("ordersPanel").hidden=false;loadOrders();}).catch(()=>{});
