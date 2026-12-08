@@ -573,6 +573,8 @@ app.patch("/api/admin/products/:id", adminLimiter, requireAdmin, async (req, res
   }
 });
 
+app.get("/admin", (req, res) => res.sendFile(path.join(ROOT, "admin.html")));
+
 app.use(express.static(ROOT, {
   index: "index.html",
   etag: true,
