@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#080e1b">
-<title>CurrentNai · Order Control</title>
+<title>CurrentNai · Store Management</title>
 <link rel="stylesheet" href="/styles.css">
 <style>
-.admin-wrap{max-width:1180px;margin:42px auto;padding:0 22px}.admin-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.admin-head h1{font:800 30px Manrope, sans-serif;color:#f4f0e7}.admin-head p{color:#aab3c1}.admin-panel{background:#101a2a;border:1px solid #29384d;border-radius:16px;padding:22px;margin:20px 0}.admin-login{display:flex;gap:10px;flex-wrap:wrap}.admin-login input{flex:1;min-width:220px;background:#080e1b;border:1px solid #35465f;color:#fff;border-radius:9px;padding:13px}.admin-btn{border:1px solid #b89b61;background:#c9ad78;color:#111827;padding:11px 16px;border-radius:9px;font-weight:800;cursor:pointer}.admin-btn.secondary{background:transparent;color:#e7d6b4}.admin-controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.admin-controls select{background:#080e1b;color:#fff;border:1px solid #35465f;padding:11px;border-radius:9px}.order-list{display:grid;gap:14px}.order-card{border:1px solid #2b3b52;border-radius:13px;padding:17px;background:#0c1523}.order-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.order-top h3{color:#f2e6ce;margin:0 0 7px}.order-meta,.order-customer{color:#bdc7d5;font-size:13px;line-height:1.7}.order-items{border-top:1px solid #2b3b52;border-bottom:1px solid #2b3b52;padding:10px 0;margin:12px 0;color:#e1e6ed;font-size:13px}.order-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.order-actions button{border:1px solid #60738c;color:#e9edf3;background:#17253a;border-radius:8px;padding:8px 11px;cursor:pointer}.order-actions button.cancel{border-color:#9a5262;color:#ffb5c0}.status-pill{display:inline-block;padding:5px 9px;border-radius:30px;background:#243650;color:#e5d2a9;font-size:11px;font-weight:800}.admin-message{color:#e4d4b7;margin:10px 0}.empty{color:#aab3c1;text-align:center;padding:35px}.admin-foot{color:#8895a6;font-size:12px;margin:25px 0}.product-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.product-form label{display:grid;gap:6px;color:#bdc7d5;font-size:12px}.product-form input,.product-form textarea{width:100%;background:#080e1b;border:1px solid #35465f;color:#fff;border-radius:8px;padding:11px}.product-form .wide{grid-column:1/-1}.product-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:10px;align-items:center;border-top:1px solid #2b3b52;padding:12px 0;color:#dce3ed;font-size:13px}.product-row button{border:1px solid #60738c;color:#e9edf3;background:#17253a;border-radius:8px;padding:7px 9px;cursor:pointer}@media(max-width:700px){.product-form{grid-template-columns:1fr}.product-row{grid-template-columns:1fr 1fr}.product-row>*:first-child{grid-column:1/-1}}
+.admin-wrap{max-width:1180px;margin:42px auto;padding:0 22px}.admin-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.admin-head h1{font:800 30px Manrope, sans-serif;color:#f4f0e7}.admin-head p{color:#aab3c1}.admin-panel{background:#101a2a;border:1px solid #29384d;border-radius:16px;padding:22px;margin:20px 0}.admin-login{display:flex;gap:10px;flex-wrap:wrap}.admin-login input{flex:1;min-width:220px;background:#080e1b;border:1px solid #35465f;color:#fff;border-radius:9px;padding:13px}.admin-btn{border:1px solid #b89b61;background:#c9ad78;color:#111827;padding:11px 16px;border-radius:9px;font-weight:800;cursor:pointer}.admin-btn.secondary{background:transparent;color:#e7d6b4}.admin-controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.admin-controls select{background:#080e1b;color:#fff;border:1px solid #35465f;padding:11px;border-radius:9px}.order-list{display:grid;gap:14px}.order-card{border:1px solid #2b3b52;border-radius:13px;padding:17px;background:#0c1523}.order-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.order-top h3{color:#f2e6ce;margin:0 0 7px}.order-meta,.order-customer{color:#bdc7d5;font-size:13px;line-height:1.7}.order-items{border-top:1px solid #2b3b52;border-bottom:1px solid #2b3b52;padding:10px 0;margin:12px 0;color:#e1e6ed;font-size:13px}.order-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.order-actions button{border:1px solid #60738c;color:#e9edf3;background:#17253a;border-radius:8px;padding:8px 11px;cursor:pointer}.order-actions button.cancel{border-color:#9a5262;color:#ffb5c0}.status-pill{display:inline-block;padding:5px 9px;border-radius:30px;background:#243650;color:#e5d2a9;font-size:11px;font-weight:800}.admin-message{color:#e4d4b7;margin:10px 0}.empty{color:#aab3c1;text-align:center;padding:35px}.admin-foot{color:#8895a6;font-size:12px;margin:25px 0}.product-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.product-form label{display:grid;gap:6px;color:#bdc7d5;font-size:12px}.product-form input,.product-form textarea{width:100%;background:#080e1b;border:1px solid #35465f;color:#fff;border-radius:8px;padding:11px}.product-form .wide{grid-column:1/-1}.product-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:10px;align-items:center;border-top:1px solid #2b3b52;padding:12px 0;color:#dce3ed;font-size:13px}.product-row button{border:1px solid #60738c;color:#e9edf3;background:#17253a;border-radius:8px;padding:7px 9px;cursor:pointer}.management-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.management-card{background:#0c1523;border:1px solid #2b3b52;border-radius:12px;padding:14px}.management-card label{display:grid;gap:6px;color:#bdc7d5;font-size:12px}.management-card input,.management-card select,.management-card textarea{width:100%;background:#080e1b;border:1px solid #35465f;color:#fff;border-radius:8px;padding:10px}.management-list{display:grid;gap:9px;margin-top:14px}.management-item{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid #2b3b52;padding:12px 0;color:#dce3ed}.management-item small{display:block;color:#aab3c1}@media(max-width:700px){.management-grid{grid-template-columns:1fr}}@media(max-width:700px){.product-form{grid-template-columns:1fr}.product-row{grid-template-columns:1fr 1fr}.product-row>*:first-child{grid-column:1/-1}}
 </style>
 </head>
 <body>
 <header class="header wrap"><a class="brand" href="/"><span class="brandmark">C<span>N</span></span><span class="brandtext">Current<span>Nai.</span><small>ORDER CONTROL WORKSPACE</small></span></a><a class="shop-pill" href="/">Back to store ↗</a></header>
 <main class="admin-wrap">
 <div class="admin-head"><div><span class="section-kicker">PRIVATE OPERATIONS</span><h1>Order Control Workspace</h1><p>Review COD orders, update fulfilment status and manage customer requests.</p></div><span class="status-pill">ADMIN ACCESS</span></div>
-<section class="admin-panel" id="loginPanel"><h2>Secure admin access</h2><p class="order-meta">Enter the private Admin API Key configured in Render. It is kept only for this browser session.</p><form class="admin-login" id="loginForm"><input id="adminKey" type="password" minlength="32" autocomplete="current-password" placeholder="Admin API key" required><button class="admin-btn">Unlock workspace</button></form><p id="loginMessage" class="admin-message" role="status"></p></section>
-<section class="admin-panel" id="ordersPanel" hidden><div class="admin-controls"><button class="admin-btn secondary" id="showProducts">Product catalogue</button><select id="statusFilter"><option value="">All statuses</option><option value="pending_review">Pending review</option><option value="confirmed">Confirmed</option><option value="processing">Processing</option><option value="shipped">Shipped</option><option value="delivered">Delivered</option><option value="cancelled">Cancelled</option></select><button class="admin-btn" id="refreshOrders">Refresh orders</button><button class="admin-btn secondary" id="logoutAdmin">Lock workspace</button><span id="orderCount" class="order-meta"></span></div><p id="ordersMessage" class="admin-message" role="status"></p><div class="order-list" id="orderList"><div class="empty">Loading orders…</div></div></section>
+<section class="admin-panel" id="loginPanel"><h2>Secure admin access</h2><p class="order-meta">Sign in with your private administrator username and password. Your session expires automatically after 8 hours.</p><form class="admin-login" id="loginForm"><input id="adminUsername" type="text" autocomplete="username" placeholder="Admin username" required><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Admin password" required><button class="admin-btn">Unlock workspace</button></form><p id="loginMessage" class="admin-message" role="status"></p></section>
+<section class="admin-panel" id="ordersPanel" hidden><div class="admin-controls"><button class="admin-btn secondary" id="showProducts">Products</button><button class="admin-btn secondary" id="showDelivery">Delivery</button><button class="admin-btn secondary" id="showCoupons">Coupons</button><button class="admin-btn secondary" id="showPromotions">Promotions</button><select id="statusFilter"><option value="">All statuses</option><option value="pending_review">Pending review</option><option value="confirmed">Confirmed</option><option value="processing">Processing</option><option value="shipped">Shipped</option><option value="delivered">Delivered</option><option value="cancelled">Cancelled</option></select><button class="admin-btn" id="refreshOrders">Refresh orders</button><button class="admin-btn secondary" id="logoutAdmin">Lock workspace</button><span id="orderCount" class="order-meta"></span></div><p id="ordersMessage" class="admin-message" role="status"></p><div class="order-list" id="orderList"><div class="empty">Loading orders…</div></div></section>
 <section class="admin-panel" id="productsPanel" hidden>
  <div class="admin-controls"><button class="admin-btn secondary" id="showOrders">Back to orders</button><span class="order-meta">Manage verified products, selling prices and stock. New products are unpublished unless you choose to publish.</span></div>
  <h2>Add a product</h2>
@@ -26,15 +26,58 @@
   <label>Selling price (BDT)<input name="price_bdt" type="number" min="1" required></label>
   <label>Compare-at price (BDT)<input name="compare_at_price_bdt" type="number" min="1"></label>
   <label>Available stock<input name="stock_quantity" type="number" min="0" required value="0"></label>
-  <label>Product image HTTPS URL<input name="image_url" type="url" placeholder="https://..."></label>
+  <label>Upload image from phone (JPG, PNG, WebP · max 5 MB)<input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp"></label><label>Image URL<input name="image_url" type="url" placeholder="Upload image or paste HTTPS URL"></label>
   <label class="wide">Description<textarea name="description" rows="3" maxlength="3000"></textarea></label>
   <label><span><input name="is_published" type="checkbox"> Publish to storefront</span></label>
-  <div class="wide"><button class="admin-btn" type="submit">Save product</button></div>
+  <div class="wide"><button class="admin-btn" type="submit">Save product</button> <button class="admin-btn secondary" type="button" id="cancelProductEdit" hidden>Cancel edit</button></div>
  </form>
  <p id="productMessage" class="admin-message" role="status"></p>
  <h2>Product catalogue</h2><div id="productList"><div class="empty">Loading products…</div></div>
 </section>
+
+<section class="admin-panel" id="deliveryPanel" hidden>
+ <div class="admin-controls"><button class="admin-btn secondary" data-back-orders>Back to orders</button><h2>Delivery charges</h2></div>
+ <p class="order-meta">Set separate delivery fees for Dhaka, Chattogram and the rest of Bangladesh.</p>
+ <form id="deliveryForm" class="management-grid">
+  <div class="management-card"><label>Inside Dhaka (BDT)<input name="dhaka" type="number" min="0" required></label></div>
+  <div class="management-card"><label>Inside Chattogram (BDT)<input name="chattogram" type="number" min="0" required></label></div>
+  <div class="management-card"><label>Rest of Bangladesh (BDT)<input name="rest" type="number" min="0" required></label></div>
+  <div><button class="admin-btn">Save delivery charges</button></div>
+ </form><p id="deliveryMessage" class="admin-message" role="status"></p>
+</section>
+<section class="admin-panel" id="couponsPanel" hidden>
+ <div class="admin-controls"><button class="admin-btn secondary" data-back-orders>Back to orders</button><h2>Coupon manager</h2></div>
+ <form id="couponForm" class="product-form">
+  <label>Coupon code<input name="code" required maxlength="32" placeholder="KIKI10"></label>
+  <label>Discount type<select name="discount_type"><option value="percent">Percentage (%)</option><option value="fixed">Fixed amount (BDT)</option></select></label>
+  <label>Discount value<input name="discount_value" type="number" min="1" required></label>
+  <label>Minimum order (BDT)<input name="min_order_bdt" type="number" min="0" value="0"></label>
+  <label>Maximum discount (BDT)<input name="max_discount_bdt" type="number" min="1"></label>
+  <label>Total usage limit (blank = unlimited)<input name="max_uses" type="number" min="1"></label>
+  <label>Uses per customer<input name="max_uses_per_customer" type="number" min="1" value="1"></label>
+  <label>Start date<input name="starts_at" type="datetime-local"></label>
+  <label>End date<input name="ends_at" type="datetime-local"></label>
+  <label><span><input name="is_active" type="checkbox" checked> Active</span></label>
+  <div class="wide"><button class="admin-btn">Create coupon</button></div>
+ </form><p id="couponMessage" class="admin-message" role="status"></p><div id="couponList" class="management-list"></div>
+</section>
+<section class="admin-panel" id="promotionsPanel" hidden>
+ <div class="admin-controls"><button class="admin-btn secondary" data-back-orders>Back to orders</button><h2>Promotion popup manager</h2></div>
+ <p class="order-meta">Create campaigns such as “Kiki Offer”. The popup appears only while an active campaign is scheduled.</p>
+ <form id="promotionForm" class="product-form">
+  <label>Promotion title<input name="title" required maxlength="120" placeholder="Kiki Offer"></label>
+  <label>Button label<input name="cta_label" maxlength="40" placeholder="Shop now"></label>
+  <label class="wide">Message<textarea name="body" rows="3" required maxlength="500"></textarea></label>
+  <label>Image URL (HTTPS)<input name="image_url" type="url"></label>
+  <label>Button URL (HTTPS)<input name="cta_url" type="url" placeholder="https://currentnai-store.onrender.com/#products"></label>
+  <label>Start date<input name="starts_at" type="datetime-local"></label>
+  <label>End date<input name="ends_at" type="datetime-local"></label>
+  <label>Priority<input name="priority" type="number" min="0" max="100" value="10"></label>
+  <label><span><input name="is_active" type="checkbox"> Activate campaign</span></label>
+  <div class="wide"><button class="admin-btn">Save promotion</button></div>
+ </form><p id="promotionMessage" class="admin-message" role="status"></p><div id="promotionList" class="management-list"></div>
+</section>
 <p class="admin-foot">Customer contact details are confidential. Use only for fulfilling CurrentNai orders. Never share screenshots containing customer information.</p>
 </main>
-<script src="/admin.js"></script>
+<script src="/admin.js"></script><script src="/admin-extra.js"></script>
 </body></html>

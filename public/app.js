@@ -40,7 +40,7 @@ document.getElementById("codForm").addEventListener("submit",async e=>{
  orderSubmitting=true;const submit=e.target.querySelector('button[type="submit"]');submit.disabled=true;submit.textContent="Submitting securely…";
  try{
   let key=sessionStorage.getItem("cn-checkout-key");if(!key){key=crypto.randomUUID();sessionStorage.setItem("cn-checkout-key",key);}
-  const response=await fetch("/api/orders",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":key},body:JSON.stringify({name:data.get("name"),phone:data.get("phone"),address:data.get("address"),district:data.get("district"),items:cart.map(item=>({productId:item.productId,quantity:item.qty}))})});
+  const response=await fetch("/api/orders",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":key},body:JSON.stringify({name:data.get("name"),phone:data.get("phone"),address:data.get("address"),district:data.get("district"),couponCode:data.get("couponCode"),items:cart.map(item=>({productId:item.productId,quantity:item.qty}))})});
   const result=await response.json().catch(()=>({error:"Unexpected server response."}));if(!response.ok)throw new Error(result.error||"Could not submit your order.");
   sessionStorage.removeItem("cn-checkout-key");cart=[];updateCart();closeModal("checkoutModal");toast("Order received: "+result.order.order_number);e.target.reset();
   alert("Thank you. Your COD order "+result.order.order_number+" has been received and is pending confirmation. Total: "+money(result.order.total_bdt)+".");
@@ -75,3 +75,36 @@ async function loadLiveProducts(){
 }
 loadLiveProducts();
 updateCart();
+
+
+async function loadStorePromotions(){
+ try{
+  const response=await fetch("/api/promotions",{cache:"no-store"});if(!response.ok)return;
+  const data=await response.json(),promo=(data.promotions||[])[0];if(!promo)return;
+  const seenKey="cn-promo-seen-"+promo.id;
+  if(localStorage.getItem(seenKey)===new Date().toISOString().slice(0,10))return;
+  document.getElementById("promotionTitle").textContent=promo.title;
+  document.getElementById("promotionBody").textContent=promo.body;
+  const image=document.getElementById("promotionImage");
+  if(/^https:\/\//i.test(promo.image_url||"")){image.src=promo.image_url;image.hidden=false;}
+  const cta=document.getElementById("promotionCta");
+  if(/^https:\/\//i.test(promo.cta_url||"")){cta.href=promo.cta_url;cta.textContent=(promo.cta_label||"Shop now")+" →";cta.hidden=false;}
+  const popup=document.getElementById("promotionPopup");
+  const close=()=>{popup.classList.remove("open");popup.setAttribute("aria-hidden","true");localStorage.setItem(seenKey,new Date().toISOString().slice(0,10));};
+  document.getElementById("promotionClose").addEventListener("click",close,{once:true});
+  popup.addEventListener("click",event=>{if(event.target===popup)close();},{once:true});
+  window.setTimeout(()=>{popup.classList.add("open");popup.setAttribute("aria-hidden","false");},1800);
+ }catch(error){/* Promotion popups are optional and never block shopping. */}
+}
+async function loadDeliveryFeeHint(){
+ const select=document.getElementById("deliveryDistrict"),hint=document.getElementById("deliveryFeeHint");if(!select||!hint)return;
+ try{
+  const response=await fetch("/api/delivery-settings",{cache:"no-store"});if(!response.ok)return;
+  const data=await response.json(),zones=Object.fromEntries((data.zones||[]).map(z=>[z.zone,z]));
+  const update=()=>{const key=select.value==="Dhaka"?"dhaka":select.value==="Chattogram"?"chattogram":"rest";const zone=zones[key];hint.textContent=zone?"Delivery charge: ৳ "+Number(zone.fee_bdt).toLocaleString("en-BD"):"Delivery charge will be confirmed by the store.";};
+  select.addEventListener("change",update);update();
+ }catch(error){hint.textContent="Delivery charge will be confirmed by the store.";}
+}
+
+loadStorePromotions();
+loadDeliveryFeeHint();
