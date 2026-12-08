@@ -247,3 +247,38 @@ document.getElementById("faqSearch")?.addEventListener("input",event=>{
  const query=event.target.value.trim().toLowerCase();
  document.querySelectorAll("#faqList .faq-item").forEach(item=>{item.hidden=!item.textContent.toLowerCase().includes(query);});
 });
+
+/* Privacy-first consent controls. Optional trackers must never load before opt-in. */
+(()=>{
+ const key="cn-privacy-consent-v1";
+ const panel=document.getElementById("privacyConsent");
+ const openButton=document.getElementById("privacySettingsOpen");
+ const analytics=document.getElementById("privacyAnalytics");
+ const marketing=document.getElementById("privacyMarketing");
+ if(!panel||!openButton||!analytics||!marketing)return;
+ let saved=null;
+ try{saved=JSON.parse(localStorage.getItem(key)||"null");}catch{}
+ const valid=saved&&saved.version===1&&typeof saved.analytics==="boolean"&&typeof saved.marketing==="boolean";
+ const apply=choice=>{
+  const clean={version:1,essential:true,analytics:choice.analytics===true,marketing:choice.marketing===true,updatedAt:new Date().toISOString()};
+  localStorage.setItem(key,JSON.stringify(clean));
+  saved=clean;
+  /* Deliberately no third-party pixels are loaded here. Tracking vendors may only be
+     configured in a later release with explicit IDs, CSP allowlists and consent gating. */
+  panel.hidden=true;
+  panel.setAttribute("aria-hidden","true");
+  openButton.focus();
+ };
+ const open=()=>{
+  analytics.checked=valid?saved.analytics:false;
+  marketing.checked=valid?saved.marketing:false;
+  panel.hidden=false;
+  panel.setAttribute("aria-hidden","false");
+  document.getElementById("privacyReject").focus();
+ };
+ openButton.addEventListener("click",open);
+ document.getElementById("privacyAccept").addEventListener("click",()=>apply({analytics:true,marketing:true}));
+ document.getElementById("privacyReject").addEventListener("click",()=>apply({analytics:false,marketing:false}));
+ document.getElementById("privacySave").addEventListener("click",()=>apply({analytics:analytics.checked,marketing:marketing.checked}));
+ if(!valid)open();
+})();
