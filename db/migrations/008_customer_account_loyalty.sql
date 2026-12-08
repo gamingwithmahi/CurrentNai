@@ -72,7 +72,7 @@ CREATE POLICY loyalty_ledger_self ON loyalty_ledger
   FOR SELECT TO authenticated USING (user_id=auth.uid());
 
 CREATE OR REPLACE FUNCTION award_customer_loyalty_points()
-RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $body$
 DECLARE rate INTEGER; awarded INTEGER;
 BEGIN
   IF NEW.status='delivered' AND OLD.status IS DISTINCT FROM 'delivered' THEN
@@ -91,7 +91,7 @@ BEGIN
     END IF;
   END IF;
   RETURN NEW;
-END $$;
+END $body$;
 DROP TRIGGER IF EXISTS orders_award_loyalty_points ON orders;
 CREATE TRIGGER orders_award_loyalty_points AFTER UPDATE OF status ON orders
 FOR EACH ROW EXECUTE FUNCTION award_customer_loyalty_points();
