@@ -58,6 +58,43 @@ async function loadProducts(){
 }
 $("showProducts").addEventListener("click",()=>{$("ordersPanel").hidden=true;$("productsPanel").hidden=false;loadProducts();});
 $("showOrders").addEventListener("click",()=>{$("productsPanel").hidden=true;$("ordersPanel").hidden=false;});
+const productImageInput=$("productImageFile");
+productImageInput?.addEventListener("change",async()=>{
+ const file=productImageInput.files&&productImageInput.files[0];
+ if(!file)return;
+ const allowed=["image/jpeg","image/png","image/webp"];
+ if(!allowed.includes(file.type)||file.size<16||file.size>5*1024*1024){
+  setMessage("productMessage","Choose a JPG, PNG or WebP image up to 5 MB.");
+  productImageInput.value="";
+  return;
+ }
+ const form=$("productForm");
+ const uploadButton=productImageInput.closest("label");
+ if(uploadButton)uploadButton.setAttribute("aria-busy","true");
+ setMessage("productMessage","Uploading image securely…");
+ try{
+  const response=await fetch("/api/admin/uploads/image",{
+   method:"POST",
+   credentials:"same-origin",
+   headers:{"Content-Type":file.type},
+   body:file,
+   cache:"no-store"
+  });
+  const result=await response.json().catch(()=>({error:"Unexpected server response."}));
+  if(!response.ok)throw new Error(result.error||"Image upload failed.");
+  const publicUrl=String(result.publicUrl||"");
+  const parsedUrl=new URL(publicUrl);
+  if(parsedUrl.protocol!=="https:"||!parsedUrl.hostname)throw new Error("The image service returned an unsafe URL.");
+  form.elements.image_url.value=publicUrl;
+  setMessage("productMessage","Image uploaded successfully. Save the product to apply it.");
+ }catch(error){
+  setMessage("productMessage",error.message||"Could not upload the image.");
+ }finally{
+  productImageInput.value="";
+  if(uploadButton)uploadButton.removeAttribute("aria-busy");
+ }
+});
+
 $("productForm").addEventListener("submit",async e=>{
  e.preventDefault();const form=e.currentTarget;const data=new FormData(form);
  let specifications,variants;try{specifications=JSON.parse(data.get("specifications")||"{}");variants=JSON.parse(data.get("variants")||"[]");}catch{ $("productMessage").textContent="Specifications and variants must be valid JSON.";return;}const payload={sku:data.get("sku"),slug:data.get("slug"),name:data.get("name"),category:data.get("category"),price_bdt:Number(data.get("price_bdt")),compare_at_price_bdt:data.get("compare_at_price_bdt")||null,stock_quantity:Number(data.get("stock_quantity")),image_url:data.get("image_url"),description:data.get("description"),warranty_months:Number(data.get("warranty_months")||0),model_3d_url:data.get("model_3d_url"),video_url:data.get("video_url"),specifications,variants,is_published:data.get("is_published")==="on"};
