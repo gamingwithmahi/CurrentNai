@@ -42,5 +42,33 @@ $("orderList").addEventListener("click",async e=>{
  try{await api("/api/admin/orders/"+encodeURIComponent(btn.dataset.order)+"/status",{method:"PATCH",body:JSON.stringify({status:btn.dataset.status})});setMessage("ordersMessage","Order updated.");await loadOrders();}
  catch(err){setMessage("ordersMessage",err.message);btn.disabled=false;}
 });
+
+async function loadProducts(){
+ $("productList").innerHTML='<div class="empty">Loading products…</div>';
+ try{
+  const data=await api("/api/admin/products");
+  $("productList").innerHTML=data.products.length?data.products.map(p=>'<div class="product-row"><div><b>'+esc(p.name)+'</b><br><small>'+esc(p.sku)+' · '+esc(p.slug)+'</small></div><div>৳ '+Number(p.price_bdt).toLocaleString("en-BD")+'</div><div>Stock: '+Number(p.stock_quantity)+'</div><div>'+(p.is_published?"Published":"Draft")+(p.is_active?"":" · Inactive")+'</div><div><button data-product-publish="'+p.id+'" data-published="'+(!p.is_published)+'">'+(p.is_published?"Unpublish":"Publish")+'</button> <button data-product-stock="'+p.id+'" data-stock="'+p.stock_quantity+'">Stock</button></div></div>').join(""):'<div class="empty">No products yet. Add your first verified product above.</div>';
+ }catch(e){$("productList").innerHTML='<div class="empty">'+esc(e.message)+'</div>';}
+}
+$("showProducts").addEventListener("click",()=>{$("ordersPanel").hidden=true;$("productsPanel").hidden=false;loadProducts();});
+$("showOrders").addEventListener("click",()=>{$("productsPanel").hidden=true;$("ordersPanel").hidden=false;});
+$("productForm").addEventListener("submit",async e=>{
+ e.preventDefault();const form=e.currentTarget;const data=new FormData(form);
+ const payload={sku:data.get("sku"),slug:data.get("slug"),name:data.get("name"),category:data.get("category"),price_bdt:Number(data.get("price_bdt")),compare_at_price_bdt:data.get("compare_at_price_bdt")||null,stock_quantity:Number(data.get("stock_quantity")),image_url:data.get("image_url"),description:data.get("description"),is_published:data.get("is_published")==="on"};
+ try{await api("/api/admin/products",{method:"POST",body:JSON.stringify(payload)});form.reset();$("productMessage").textContent="Product saved. It will appear in the store only if published.";await loadProducts();}
+ catch(err){$("productMessage").textContent=err.message;}
+});
+$("productList").addEventListener("click",async e=>{
+ const publish=e.target.closest("button[data-product-publish]");
+ const stock=e.target.closest("button[data-product-stock]");
+ if(!publish&&!stock)return;
+ const id=publish?publish.dataset.productPublish:stock.dataset.productStock;
+ let payload;
+ if(publish){payload={is_published:publish.dataset.published==="true"};}
+ else{const next=prompt("Set available stock quantity:",stock.dataset.stock);if(next===null)return;payload={stock_quantity:Number(next)};}
+ try{await api("/api/admin/products/"+id,{method:"PATCH",body:JSON.stringify(payload)});$("productMessage").textContent="Product updated.";await loadProducts();}
+ catch(err){$("productMessage").textContent=err.message;}
+});
+
 const restored=sessionStorage.getItem("cn-admin-key");
 if(restored){adminKey=restored;api("/api/admin/orders?limit=1").then(()=>{$("loginPanel").hidden=true;$("ordersPanel").hidden=false;loadOrders();}).catch(()=>{adminKey="";sessionStorage.removeItem("cn-admin-key");});}
