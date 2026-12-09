@@ -71,7 +71,7 @@ document.getElementById("codForm").addEventListener("submit",async e=>{
  orderSubmitting=true;const submit=e.target.querySelector('button[type="submit"]');submit.disabled=true;submit.textContent="Submitting securely…";
  try{
   let key=sessionStorage.getItem("cn-checkout-key");if(!key){key=crypto.randomUUID();sessionStorage.setItem("cn-checkout-key",key);}
-  const response=await fetch("/api/orders",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":key},body:JSON.stringify({name:data.get("name"),phone:data.get("phone"),address:data.get("address"),district:data.get("district"),couponCode:data.get("couponCode"),giftWrap:data.get("giftWrap")==="on",giftMessage:data.get("giftMessage"),giftWrapStyle:data.get("giftWrapStyle"),items:cart.map(item=>({productId:item.productId,quantity:item.qty}))})});
+  const response=await fetch("/api/orders",{method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":key},body:JSON.stringify({name:data.get("name"),phone:data.get("phone"),address:data.get("address"),district:data.get("district"),couponCode:data.get("couponCode"),giftWrap:data.get("giftWrap")==="on",giftMessage:data.get("giftMessage"),giftWrapStyle:data.get("giftWrapStyle"),items:cart.map(item=>({productId:item.productId,quantity:item.qty,variantSelections:getVariantSelections(item)}))})});
   const result=await response.json().catch(()=>({error:"Unexpected server response."}));if(!response.ok)throw new Error(result.error||"Could not submit your order.");
   sessionStorage.removeItem("cn-checkout-key");cart=[];updateCart();closeModal("checkoutModal");toast("Order received: "+result.order.order_number);e.target.reset();
   alert("Thank you. Your COD order "+result.order.order_number+" has been received and is pending confirmation. Total: "+money(result.order.total_bdt)+".");
@@ -193,7 +193,7 @@ async function renderCheckoutSummary(){
  if(!cart.length||cart.some(item=>!Number.isSafeInteger(item.productId)||item.productId<1)){if(hint)hint.textContent="A live quote requires products from the connected catalogue.";return;}
  if(hint)hint.textContent="Verifying live product prices, stock, delivery and eligible discounts…";
  try{
-  const response=await fetch("/api/checkout/quote",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},cache:"no-store",body:JSON.stringify({district,phone,couponCode,items:cart.map(item=>({productId:item.productId,quantity:item.qty}))})});
+  const response=await fetch("/api/checkout/quote",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},cache:"no-store",body:JSON.stringify({district,phone,couponCode,items:cart.map(item=>({productId:item.productId,quantity:item.qty,variantSelections:getVariantSelections(item)}))})});
   const result=await response.json().catch(()=>({error:"Unexpected server response."}));
   if(requestNumber!==quoteRequestNumber)return;
   if(!response.ok)throw new Error(result.error||"A live checkout quote is unavailable.");
@@ -374,21 +374,33 @@ document.getElementById("faqSearch")?.addEventListener("input",event=>{
 
 
 /* Accessible product detail controls: selectable options and stock-bounded quantity. */
-addCart = function(card, quantity = 1, variantLabel = "") {
+function getVariantSelections(item) {
+  if (Array.isArray(item.variantSelections)) return item.variantSelections;
+  const card = document.querySelector('.product-card[data-product-id="' + Number(item.productId) + '"]');
+  let groups = [];
+  try { groups = JSON.parse(card?.dataset.variants || "[]"); } catch {}
+  const legacy = String(item.variantLabel || "").split(" / ");
+  return groups.map((group, index) => ({ name: group.name, option: legacy[index] || group.options?.[0] || "" }));
+}
+addCart = function(card, quantity = 1, variantSelections = null) {
   const productId = Number(card.dataset.productId) || null;
   const name = card.dataset.name;
   const price = priceOf(card);
   const stock = Number(card.dataset.stock);
   if (productId && (!Number.isFinite(stock) || stock < 1)) { toast(name + " is out of stock"); return; }
-  const option = String(variantLabel || "").trim();
+  let configured = [];
+  try { configured = JSON.parse(card.dataset.variants || "[]"); } catch {}
+  const selections = Array.isArray(variantSelections) ? variantSelections : configured.map(group => ({ name: group.name, option: group.options?.[0] || "" }));
+  const option = selections.map(item => item.name + ": " + item.option).join(" / ");
+  const selectionKey = JSON.stringify(selections);
   const sameProduct = item => productId ? Number(item.productId) === productId : !item.productId && item.name === name;
   const currentTotal = cart.filter(sameProduct).reduce((sum, item) => sum + Math.max(0, Number(item.qty) || 0), 0);
   const requested = Math.max(1, Math.min(99, Math.floor(Number(quantity) || 1)));
   const allowed = productId ? Math.min(requested, Math.max(0, stock - currentTotal)) : requested;
   if (allowed < 1) { toast("Only " + stock + " unit(s) are available."); return; }
-  const found = cart.find(item => sameProduct(item) && String(item.variantLabel || "") === option);
+  const found = cart.find(item => sameProduct(item) && JSON.stringify(getVariantSelections(item)) === selectionKey);
   if (found) found.qty = Number(found.qty) + allowed;
-  else cart.push({productId, name, price, qty:allowed, ...(option ? {variantLabel:option} : {})});
+  else cart.push({productId, name, price, qty:allowed, variantSelections:selections, ...(option ? {variantLabel:option} : {})});
   updateCart();
   toast(name + (option ? " · " + option : "") + " added to cart");
 };
@@ -428,8 +440,11 @@ showProduct = function(card) {
     event.stopImmediatePropagation();
     if (!stock) return;
     clamp();
-    const selected = [...content.querySelectorAll(".variant-row")].map(group => group.querySelector("button.selected")?.textContent.trim()).filter(Boolean);
-    addCart(card, Number(qty.value), selected.join(" / "));
+    const selected = [...content.querySelectorAll(".variant-row")].map(group => ({
+      name: group.parentElement.querySelector("b")?.textContent.trim() || "",
+      option: group.querySelector("button.selected")?.textContent.trim() || ""
+    })).filter(item => item.name && item.option);
+    addCart(card, Number(qty.value), selected);
     closeModal("productModal");
   }, true);
 };

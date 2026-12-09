@@ -7,6 +7,7 @@ const helmet = require("helmet");
 const { rateLimit } = require("express-rate-limit");
 const { Pool } = require("pg");
 const { normalizeQuoteItems, calculateCouponDiscount, calculateBundleDiscount, calculateQuoteTotals } = require("./lib/checkout-quote");
+const { normalizeVariantSelection } = require("./lib/order-variants");
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -237,6 +238,7 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
   }
 
   const quantities = new Map();
+  const requestedLines = [];
   for (const item of items) {
     const productId = Number(item && item.productId);
     const quantity = Number(item && item.quantity);
@@ -245,6 +247,7 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
       return res.status(400).json({ error: "One or more cart items are invalid." });
     }
     quantities.set(productId, (quantities.get(productId) || 0) + quantity);
+    requestedLines.push({ productId, quantity, variantSelections: item.variantSelections || [] });
   }
   if ([...quantities.values()].some((quantity) => quantity > 10)) {
     return res.status(400).json({ error: "Maximum quantity per product is 10." });
@@ -265,7 +268,7 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
 
     const productIds = [...quantities.keys()];
     const products = await client.query(
-      `SELECT id, name, price_bdt, stock_quantity
+      `SELECT id, name, price_bdt, stock_quantity, variants
          FROM products
         WHERE id = ANY($1::bigint[]) AND is_published = TRUE AND is_active = TRUE
         FOR UPDATE`,
@@ -277,6 +280,16 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
     }
 
     const byId = new Map(products.rows.map((product) => [Number(product.id), product]));
+    const validatedLines = [];
+    for (const line of requestedLines) {
+      const product = byId.get(line.productId);
+      const selection = normalizeVariantSelection(line.variantSelections, product.variants || []);
+      if (selection.error) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: selection.error });
+      }
+      validatedLines.push({ ...line, variantLabel: selection.label });
+    }
     let subtotal = 0;
     for (const [productId, quantity] of quantities) {
       const product = byId.get(productId);
@@ -365,10 +378,13 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
         "UPDATE products SET stock_quantity = stock_quantity - $1, updated_at = NOW() WHERE id = $2",
         [quantity, productId]
       );
+    }
+    for (const line of validatedLines) {
+      const product = byId.get(line.productId);
       await client.query(
-        `INSERT INTO order_items (order_id, product_id, product_name, unit_price_bdt, quantity)
-         VALUES ((SELECT id FROM orders WHERE order_number = $1), $2, $3, $4, $5)`,
-        [orderNumber, productId, product.name, product.price_bdt, quantity]
+        `INSERT INTO order_items (order_id, product_id, product_name, unit_price_bdt, quantity, variant_label)
+         VALUES ((SELECT id FROM orders WHERE order_number = $1), $2, $3, $4, $5, $6)`,
+        [orderNumber, line.productId, product.name, product.price_bdt, line.quantity, line.variantLabel]
       );
     }
 
@@ -516,6 +532,7 @@ app.get("/api/admin/orders", adminLimiter, requireAdmin, async (req, res, next) 
               o.subtotal_bdt, o.delivery_fee_bdt, o.discount_bdt, o.total_bdt, o.courier_name, o.courier_tracking_code, o.courier_tracking_url, o.gift_wrap_requested, o.gift_message, o.gift_wrap_style, o.gift_wrap_fee_bdt, o.created_at,
               COALESCE(json_agg(json_build_object(
                 'product_name', oi.product_name,
+                'variant_label', oi.variant_label,
                 'unit_price_bdt', oi.unit_price_bdt,
                 'quantity', oi.quantity
               )) FILTER (WHERE oi.id IS NOT NULL), '[]'::json) AS items
@@ -861,11 +878,17 @@ app.post("/api/checkout/quote", quoteLimiter, async (req, res, next) => {
     const quantities = normalized.quantities;
     const ids = [...quantities.keys()];
     const productResult = await pool.query(
-      "SELECT id,sku,name,price_bdt,stock_quantity FROM products WHERE id=ANY($1::bigint[]) AND is_published=TRUE AND is_active=TRUE",
+      "SELECT id,sku,name,price_bdt,stock_quantity,variants FROM products WHERE id=ANY($1::bigint[]) AND is_published=TRUE AND is_active=TRUE",
       [ids]
     );
     if (productResult.rowCount !== ids.length) return res.status(409).json({ error: "A cart product is unavailable. Refresh your cart and try again." });
     const byId = new Map(productResult.rows.map(product => [Number(product.id), product]));
+    for (const item of body.items) {
+      const product = byId.get(Number(item.productId));
+      if (!product) return res.status(409).json({ error: "A cart product is unavailable. Refresh your cart and try again." });
+      const selection = normalizeVariantSelection(item.variantSelections || [], product.variants || []);
+      if (selection.error) return res.status(400).json({ error: selection.error });
+    }
     let subtotal = 0;
     const lineItems = [];
     for (const [productId, quantity] of quantities) {
