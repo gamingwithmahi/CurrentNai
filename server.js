@@ -134,6 +134,15 @@ app.get(["/health", "/api/health"], async (req, res) => {
 
 app.use("/api", apiLimiter);
 
+// Admin responses can contain customer and operational data. Never allow shared or
+// browser caches to retain them, including login/session/error responses.
+app.use("/api/admin", (req, res, next) => {
+  res.setHeader("Cache-Control", "no-store, private");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("Expires", "0");
+  next();
+});
+
 const aiShoppingLimiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:"draft-8",legacyHeaders:false,message:{error:"AI shopping request limit reached. Try again later."}});
 app.post("/api/ai/shopping-assistant",aiShoppingLimiter,async(req,res)=>{
   if(!process.env.GEMINI_API_KEY)return res.status(503).json({error:"AI shopping assistant is not configured yet."});
