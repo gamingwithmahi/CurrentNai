@@ -10,7 +10,7 @@ function money(n){return "৳ "+Number(n).toLocaleString("en-BD")}
 function priceOf(card){return Number(card.querySelector("strong").textContent.replace(/[^0-9]/g,""))}
 function openModal(id){document.getElementById(id).classList.add("open")}
 function closeModal(id){document.getElementById(id).classList.remove("open")}
-function updateCart(){const count=cart.reduce((a,b)=>a+Math.max(0,Number(b.qty)||0),0);document.getElementById("cartCount").textContent=count;document.getElementById("drawerCount").textContent="("+count+")";document.getElementById("cartTotal").textContent=money(cart.reduce((a,b)=>a+Number(b.price)*Number(b.qty),0));document.getElementById("cartItems").innerHTML=cart.length?cart.map((p,i)=>'<div class="cart-line"><div><b>'+escapeEco(p.name)+'</b><small>'+Number(p.qty)+' × '+money(p.price)+'</small></div><div class="cart-line-actions"><button type="button" data-qty="-1" data-index="'+i+'" aria-label="Decrease quantity">−</button><span>'+Number(p.qty)+'</span><button type="button" data-qty="1" data-index="'+i+'" aria-label="Increase quantity">+</button><button type="button" data-remove="'+i+'" aria-label="Remove '+escapeEco(p.name)+'">Remove</button></div></div>').join(""):'<p class="empty-cart">Your cart is waiting for something good.</p>';localStorage.setItem("cn-preview-cart",JSON.stringify(cart));renderCheckoutSummary()}
+function updateCart(){const count=cart.reduce((a,b)=>a+Math.max(0,Number(b.qty)||0),0);document.getElementById("cartCount").textContent=count;document.getElementById("drawerCount").textContent="("+count+")";document.getElementById("cartTotal").textContent=money(cart.reduce((a,b)=>a+Number(b.price)*Number(b.qty),0));document.getElementById("cartItems").innerHTML=cart.length?cart.map((p,i)=>'<div class="cart-line"><div><b>'+escapeEco(p.name)+'</b>'+(p.variantLabel?'<small>Option: '+escapeEco(p.variantLabel)+'</small>':'')+'<small>'+Number(p.qty)+' × '+money(p.price)+'</small></div><div class="cart-line-actions"><button type="button" data-qty="-1" data-index="'+i+'" aria-label="Decrease quantity">−</button><span>'+Number(p.qty)+'</span><button type="button" data-qty="1" data-index="'+i+'" aria-label="Increase quantity">+</button><button type="button" data-remove="'+i+'" aria-label="Remove '+escapeEco(p.name)+'">Remove</button></div></div>').join(""):'<p class="empty-cart">Your cart is waiting for something good.</p>';localStorage.setItem("cn-preview-cart",JSON.stringify(cart));renderCheckoutSummary()}
 function openCart(){document.getElementById("cartDrawer").classList.add("open");document.getElementById("scrim").classList.add("show")}
 function closeCart(){document.getElementById("cartDrawer").classList.remove("open");document.getElementById("scrim").classList.remove("show")}
 function addCart(card){const name=card.dataset.name,price=priceOf(card),productId=Number(card.dataset.productId)||null,stock=Number(card.dataset.stock);if(productId&&(!Number.isFinite(stock)||stock<1)){toast(name+" is out of stock");return;}const found=cart.find(p=>productId?Number(p.productId)===productId:!p.productId&&p.name===name);if(found){if(productId&&Number(found.qty)>=stock){toast("Only "+stock+" unit(s) are available.");return;}found.qty=Number(found.qty)+1;}else cart.push({productId,name,price,qty:1});updateCart();toast(name+" added to cart")}
@@ -374,14 +374,23 @@ document.getElementById("faqSearch")?.addEventListener("input",event=>{
 
 
 /* Accessible product detail controls: selectable options and stock-bounded quantity. */
-const currentNaiLegacyAddCart = addCart;
 addCart = function(card, quantity = 1, variantLabel = "") {
-  const before = cart.length;
-  const wanted = Math.max(1, Math.min(99, Number(quantity) || 1));
-  for (let i = 0; i < wanted; i++) currentNaiLegacyAddCart(card);
   const productId = Number(card.dataset.productId) || null;
-  const item = [...cart].reverse().find(p => productId ? Number(p.productId) === productId : !p.productId && p.name === card.dataset.name);
-  if (item && variantLabel) { item.variantLabel = variantLabel; updateCart(); }
+  const name = card.dataset.name;
+  const price = priceOf(card);
+  const stock = Number(card.dataset.stock);
+  if (productId && (!Number.isFinite(stock) || stock < 1)) { toast(name + " is out of stock"); return; }
+  const option = String(variantLabel || "").trim();
+  const sameProduct = item => productId ? Number(item.productId) === productId : !item.productId && item.name === name;
+  const currentTotal = cart.filter(sameProduct).reduce((sum, item) => sum + Math.max(0, Number(item.qty) || 0), 0);
+  const requested = Math.max(1, Math.min(99, Math.floor(Number(quantity) || 1)));
+  const allowed = productId ? Math.min(requested, Math.max(0, stock - currentTotal)) : requested;
+  if (allowed < 1) { toast("Only " + stock + " unit(s) are available."); return; }
+  const found = cart.find(item => sameProduct(item) && String(item.variantLabel || "") === option);
+  if (found) found.qty = Number(found.qty) + allowed;
+  else cart.push({productId, name, price, qty:allowed, ...(option ? {variantLabel:option} : {})});
+  updateCart();
+  toast(name + (option ? " · " + option : "") + " added to cart");
 };
 const currentNaiLegacyShowProduct = showProduct;
 showProduct = function(card) {
@@ -410,7 +419,7 @@ showProduct = function(card) {
   const addButton = content.querySelector("#modalAddCart");
   addButton.parentNode.insertBefore(purchase, addButton);
   const qty = purchase.querySelector("#modalQuantity");
-  const clamp = () => { qty.value = String(Math.max(1, Math.min(Math.max(1, stock), Number(qty.value) || 1))); };
+  const clamp = () => { qty.value = String(Math.max(1, Math.min(Math.max(1, stock), Math.floor(Number(qty.value) || 1)))); };
   qty.addEventListener("change", clamp);
   purchase.querySelector("#modalQtyDown").addEventListener("click", () => { qty.value = String(Math.max(1, Number(qty.value) - 1)); });
   purchase.querySelector("#modalQtyUp").addEventListener("click", () => { qty.value = String(Math.min(Math.max(1, stock), Number(qty.value) + 1)); });
@@ -424,3 +433,27 @@ showProduct = function(card) {
     closeModal("productModal");
   }, true);
 };
+
+/* Keep cart quantities stock-safe across all selected variants of the same product. */
+document.getElementById("cartItems").addEventListener("click", event => {
+  const remove = event.target.closest("[data-remove]");
+  const control = event.target.closest("[data-qty]");
+  if (!remove && !control) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const index = Number((remove || control).dataset.index ?? (remove || control).dataset.remove);
+  const item = cart[index];
+  if (!item) return;
+  if (remove) { cart.splice(index, 1); updateCart(); return; }
+  const delta = Number(control.dataset.qty);
+  const next = Number(item.qty) + delta;
+  if (next <= 0) { cart.splice(index, 1); updateCart(); return; }
+  if (delta > 0 && Number(item.productId) > 0) {
+    const card = document.querySelector('.product-card[data-product-id="' + Number(item.productId) + '"]');
+    const stock = card ? Number(card.dataset.stock) : 0;
+    const total = cart.filter(p => Number(p.productId) === Number(item.productId)).reduce((sum,p) => sum + Number(p.qty || 0), 0);
+    if (!card || total >= stock) { toast(card ? "Only " + stock + " unit(s) are available." : "Live stock could not be verified. Quantity cannot be increased."); return; }
+  }
+  item.qty = next;
+  updateCart();
+}, true);
