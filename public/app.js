@@ -159,7 +159,9 @@ async function renderCheckoutSummary(){
 async function loadDeliveryFeeHint(){
  const form=document.getElementById("codForm");if(!form)return;
  form.elements.district.addEventListener("change",renderCheckoutSummary);
- form.elements.couponCode.addEventListener("input",renderCheckoutSummary);
+ let couponRefreshTimer=null;
+ form.elements.couponCode.addEventListener("input",()=>{clearTimeout(couponRefreshTimer);couponRefreshTimer=setTimeout(renderCheckoutSummary,400);});
+ form.elements.couponCode.addEventListener("change",renderCheckoutSummary);
  form.elements.phone.addEventListener("change",renderCheckoutSummary);
  form.elements.phone.addEventListener("blur",renderCheckoutSummary);
  renderCheckoutSummary();
