@@ -85,15 +85,66 @@ document.getElementById("accountOpen").addEventListener("click",()=>openModal("a
 document.getElementById("productClose").addEventListener("click",()=>closeModal("productModal"));document.getElementById("compareOpen").addEventListener("click",()=>{renderCompare();openModal("compareModal")});document.getElementById("compareOpen2").addEventListener("click",()=>{renderCompare();openModal("compareModal")});document.getElementById("compareClose").addEventListener("click",()=>closeModal("compareModal"));document.getElementById("checkoutClose").addEventListener("click",()=>closeModal("checkoutModal"));
 ["productModal","compareModal","checkoutModal","accountModal"].forEach(id=>document.getElementById(id).addEventListener("click",e=>{if(e.target.id===id)closeModal(id)}));
 document.getElementById("themeToggle").addEventListener("click",()=>{document.body.classList.toggle("theme-light");localStorage.setItem("cn-theme",document.body.classList.contains("theme-light")?"light":"dark")});if(localStorage.getItem("cn-theme")==="light")document.body.classList.add("theme-light");
+const TRACKING_STAGES=[
+ {key:"pending_review",label:"Order received",detail:"Your order has been received for review."},
+ {key:"confirmed",label:"Order confirmed",detail:"Your order has been confirmed."},
+ {key:"processing",label:"Preparing order",detail:"Your items are being prepared."},
+ {key:"shipped",label:"Shipped",detail:"Your parcel has been handed to the courier."},
+ {key:"delivered",label:"Delivered",detail:"Your order has been delivered."}
+];
+function renderOrderTracking(out,order,events){
+ out.replaceChildren();
+ const card=document.createElement("div");card.className="tracking-card";
+ const heading=document.createElement("div");heading.className="tracking-card-heading";
+ const title=document.createElement("strong");title.textContent=order.order_number;
+ const status=document.createElement("span");status.className="tracking-status "+(order.status==="cancelled"?"is-cancelled":"");status.textContent=String(order.status||"unknown").replaceAll("_"," ");
+ heading.append(title,status);card.append(heading);
+ const meta=document.createElement("p");meta.className="tracking-meta";
+ const created=order.created_at?new Date(order.created_at):null;
+ meta.textContent="Placed "+(created&&!Number.isNaN(created.getTime())?created.toLocaleString():"date unavailable")+" · Payment: "+String(order.payment_status||"unknown").replaceAll("_"," ");
+ card.append(meta);
+ if(order.status==="cancelled"){
+  const cancelled=document.createElement("p");cancelled.className="tracking-cancelled";cancelled.textContent="This order has been cancelled. If you need help, please contact customer support.";card.append(cancelled);
+ }else{
+  const currentIndex=TRACKING_STAGES.findIndex(stage=>stage.key===order.status);
+  const timeline=document.createElement("ol");timeline.className="tracking-timeline";
+  TRACKING_STAGES.forEach((stage,index)=>{
+   const event=[...events].reverse().find(item=>item.to_status===stage.key);
+   const item=document.createElement("li");item.className="tracking-stage";
+   if(currentIndex>=0&&index<currentIndex)item.classList.add("is-complete");
+   if(index===currentIndex)item.classList.add("is-current");
+   const marker=document.createElement("span");marker.className="tracking-stage-marker";marker.setAttribute("aria-hidden","true");
+   const content=document.createElement("div");content.className="tracking-stage-content";
+   const label=document.createElement("strong");label.textContent=stage.label;
+   const detail=document.createElement("small");detail.textContent=stage.detail;
+   content.append(label,detail);
+   if(event&&event.created_at){const time=new Date(event.created_at);if(!Number.isNaN(time.getTime())){const date=document.createElement("time");date.dateTime=time.toISOString();date.textContent=time.toLocaleString();content.append(date);}}
+   item.append(marker,content);timeline.append(item);
+  });
+  card.append(timeline);
+ }
+ if(order.courier_name||order.courier_tracking_code){
+  const courier=document.createElement("div");courier.className="tracking-courier";
+  const courierLabel=document.createElement("strong");courierLabel.textContent="Delivery partner";
+  const courierInfo=document.createElement("span");courierInfo.textContent=(order.courier_name||"Courier assigned")+(order.courier_tracking_code?" · Tracking code: "+order.courier_tracking_code:"");
+  courier.append(courierLabel,courierInfo);card.append(courier);
+ }
+ if(order.courier_tracking_url){
+  try{const url=new URL(order.courier_tracking_url);if(url.protocol==="https:"){
+   const link=document.createElement("a");link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";link.className="tracking-courier-link";link.textContent="Open courier tracking ↗";card.append(link);
+  }}catch{}
+ }
+ out.append(card);
+}
 document.getElementById("trackingForm").addEventListener("submit",async e=>{
- e.preventDefault();const out=document.getElementById("trackingResult");out.textContent="Checking order…";
- try{const response=await fetch("/api/orders/track",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({orderNumber:document.getElementById("trackingRef").value.trim(),phone:document.getElementById("trackingPhone").value.trim()})});
- const data=await response.json();if(!response.ok)throw new Error(data.error||"Tracking unavailable.");
- const o=data.order,history=(data.events||[]).map(event=>event.to_status.replaceAll("_"," ")+" ("+new Date(event.created_at).toLocaleString()+")").join(" → ");
- out.textContent="Order "+o.order_number+" · Status: "+o.status.replaceAll("_"," ")+" · Payment: "+o.payment_status+" · Timeline: "+(history||"No status history yet");
- if(o.courier_name||o.courier_tracking_code){const courier=document.createElement("p");courier.textContent="Courier: "+(o.courier_name||"Assigned courier")+" · Tracking code: "+(o.courier_tracking_code||"Not supplied");out.appendChild(courier);}
- if(o.courier_tracking_url){const link=document.createElement("a");link.href=o.courier_tracking_url;link.target="_blank";link.rel="noopener";link.textContent="Open courier tracking ↗";out.appendChild(link);}
- }catch(error){out.textContent=error.message;}
+ e.preventDefault();const out=document.getElementById("trackingResult");out.replaceChildren();out.textContent="Checking your order securely…";
+ const submit=e.currentTarget.querySelector("button[type=submit],button:not([type])");if(submit){submit.disabled=true;submit.textContent="Checking…";}
+ try{
+  const response=await fetch("/api/orders/track",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},cache:"no-store",body:JSON.stringify({orderNumber:document.getElementById("trackingRef").value.trim(),phone:document.getElementById("trackingPhone").value.trim()})});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||"Tracking unavailable.");
+  renderOrderTracking(out,data.order,data.events||[]);
+ }catch(error){out.textContent=error.message||"Unable to retrieve tracking right now.";}
+ finally{if(submit){submit.disabled=false;submit.textContent="Track order";}}
 });
 let seconds=8*60*60;setInterval(()=>{seconds=seconds>0?seconds-1:8*60*60;const hh=String(Math.floor(seconds/3600)).padStart(2,"0"),mm=String(Math.floor(seconds%3600/60)).padStart(2,"0"),ss=String(seconds%60).padStart(2,"0");document.getElementById("saleClock").textContent="Offer ends in "+hh+":"+mm+":"+ss},1000);
 async function loadLiveProducts(){
