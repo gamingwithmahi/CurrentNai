@@ -213,8 +213,8 @@ app.post("/api/orders", orderLimiter, async (req, res, next) => {
   const customerName = safeText(body.name, 100);
   const phone = normalizeBdPhone(body.phone);
   const address = safeText(body.address, 500);
-  const district = safeText(body.district, 80);
-  const deliveryZone = normalizeZone(body.deliveryZone) || (district.toLowerCase() === "dhaka" ? "dhaka" : district.toLowerCase() === "chattogram" ? "chattogram" : "rest");
+  const district = normalizeBangladeshDistrict(body.district);
+  const deliveryZone = deliveryZoneForDistrict(district);
   const couponCode = safeText(body.couponCode, 32).toUpperCase();
   const giftWrapRequested = body.giftWrap === true;
   const giftMessage = safeText(body.giftMessage, 500);
@@ -818,6 +818,20 @@ function normalizeZone(value) {
   const zone = safeText(value, 30).toLowerCase();
   return ["dhaka", "chattogram", "rest"].includes(zone) ? zone : null;
 }
+const BANGLADESH_DISTRICTS = ["Bagerhat","Bandarban","Barguna","Barishal","Bhola","Bogura","Brahmanbaria","Chandpur","Chapainawabganj","Chattogram","Chuadanga","Cox's Bazar","Cumilla","Dhaka","Dinajpur","Faridpur","Feni","Gaibandha","Gazipur","Gopalganj","Habiganj","Jamalpur","Jashore","Jhalokati","Jhenaidah","Joypurhat","Khagrachhari","Khulna","Kishoreganj","Kurigram","Kushtia","Lakshmipur","Lalmonirhat","Madaripur","Magura","Manikganj","Meherpur","Moulvibazar","Munshiganj","Mymensingh","Naogaon","Narail","Narayanganj","Narsingdi","Natore","Netrokona","Nilphamari","Noakhali","Pabna","Panchagarh","Patuakhali","Pirojpur","Rajbari","Rajshahi","Rangamati","Rangpur","Satkhira","Shariatpur","Sherpur","Sirajganj","Sunamganj","Sylhet","Tangail","Thakurgaon"];
+const DISTRICT_LOOKUP = new Map(BANGLADESH_DISTRICTS.map(name => [name.toLowerCase(), name]));
+function normalizeBangladeshDistrict(value) {
+  if (typeof value !== "string") return null;
+  return DISTRICT_LOOKUP.get(value.trim().toLowerCase()) || null;
+}
+function deliveryZoneForDistrict(value) {
+  const district = normalizeBangladeshDistrict(value);
+  if (!district) return null;
+  if (district === "Dhaka") return "dhaka";
+  if (district === "Chattogram") return "chattogram";
+  return "rest";
+}
+
 app.get("/api/delivery-settings", async (req,res,next) => {
   if (!pool) return res.status(503).json({error:"Delivery settings are not connected yet."});
   try { const r=await pool.query("SELECT zone,label,fee_bdt FROM delivery_settings WHERE is_active=TRUE ORDER BY sort_order"); res.setHeader("Cache-Control","public, max-age=60"); return res.json({zones:r.rows}); }
@@ -1121,4 +1135,4 @@ if (require.main === module) {
   process.on("SIGINT", () => shutdown("SIGINT"));
 }
 
-module.exports = { app, normalizeBdPhone, normalizeZone, safeText, validateCoupon, validateProductInput };
+module.exports = { app, normalizeBdPhone, normalizeZone, normalizeBangladeshDistrict, deliveryZoneForDistrict, safeText, validateCoupon, validateProductInput };

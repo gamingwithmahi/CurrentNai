@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { normalizeBdPhone, normalizeZone, safeText, validateCoupon, validateProductInput } = require("../server");
+const { normalizeBdPhone, normalizeZone, normalizeBangladeshDistrict, deliveryZoneForDistrict, safeText, validateCoupon, validateProductInput } = require("../server");
 
 const validProduct = () => ({
   sku: "CN-PHONE-001",
@@ -36,6 +36,22 @@ test("normalizes only the three configured delivery zones", () => {
   assert.equal(normalizeZone("rest"), "rest");
   assert.equal(normalizeZone("Sylhet"), null);
   assert.equal(normalizeZone(""), null);
+});
+
+
+test("accepts only canonical Bangladesh districts and derives delivery zones server-side", () => {
+  const districts = ["Bagerhat","Bandarban","Barguna","Barishal","Bhola","Bogura","Brahmanbaria","Chandpur","Chapainawabganj","Chattogram","Chuadanga","Cox's Bazar","Cumilla","Dhaka","Dinajpur","Faridpur","Feni","Gaibandha","Gazipur","Gopalganj","Habiganj","Jamalpur","Jashore","Jhalokati","Jhenaidah","Joypurhat","Khagrachhari","Khulna","Kishoreganj","Kurigram","Kushtia","Lakshmipur","Lalmonirhat","Madaripur","Magura","Manikganj","Meherpur","Moulvibazar","Munshiganj","Mymensingh","Naogaon","Narail","Narayanganj","Narsingdi","Natore","Netrokona","Nilphamari","Noakhali","Pabna","Panchagarh","Patuakhali","Pirojpur","Rajbari","Rajshahi","Rangamati","Rangpur","Satkhira","Shariatpur","Sherpur","Sirajganj","Sunamganj","Sylhet","Tangail","Thakurgaon"];
+  assert.equal(districts.length, 64);
+  for (const district of districts) assert.equal(normalizeBangladeshDistrict(district.toUpperCase()), district);
+  assert.equal(normalizeBangladeshDistrict(" Dhaka "), "Dhaka");
+  assert.equal(normalizeBangladeshDistrict("not a district"), null);
+  assert.equal(normalizeBangladeshDistrict(null), null);
+  assert.equal(deliveryZoneForDistrict("Dhaka"), "dhaka");
+  assert.equal(deliveryZoneForDistrict("Chattogram"), "chattogram");
+  for (const district of ["Sylhet", "Rajshahi", "Khulna", "Cox's Bazar"]) {
+    assert.equal(deliveryZoneForDistrict(district), "rest");
+  }
+  assert.equal(deliveryZoneForDistrict("not a district"), null);
 });
 
 test("safeText trims and caps untrusted text", () => {
