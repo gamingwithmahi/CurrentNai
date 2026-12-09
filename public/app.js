@@ -130,29 +130,41 @@ async function loadStorePromotions(){
   window.setTimeout(()=>{popup.classList.add("open");popup.setAttribute("aria-hidden","false");},1800);
  }catch(error){/* Promotion popups are optional and never block shopping. */}
 }
-let deliveryZones={};
-function renderCheckoutSummary(){
- const district=document.getElementById("deliveryDistrict")?.value||"";
- const zoneKey=window.CurrentNaiCheckoutUtils?.normalizeDeliveryZone(district)||null;
- const zone=zoneKey?deliveryZones[zoneKey]:null;
- const fee=zone&&Number.isSafeInteger(Number(zone.fee_bdt))?Number(zone.fee_bdt):null;
- const estimate=window.CurrentNaiCheckoutUtils?.calculateCheckoutEstimate(cart,fee);
- const count=document.getElementById("estimateItemCount"),subtotal=document.getElementById("estimateSubtotal"),delivery=document.getElementById("estimateDelivery"),total=document.getElementById("estimateTotal"),hint=document.getElementById("deliveryFeeHint");
+let quoteRequestNumber=0;
+async function renderCheckoutSummary(){
+ const count=document.getElementById("estimateItemCount"),subtotal=document.getElementById("estimateSubtotal"),delivery=document.getElementById("estimateDelivery"),total=document.getElementById("estimateTotal"),discount=document.getElementById("estimateDiscount"),discountRow=document.getElementById("estimateDiscountRow"),hint=document.getElementById("deliveryFeeHint");
  if(!count||!subtotal||!delivery||!total)return;
- count.textContent=String(estimate?.itemCount||0);
- subtotal.textContent=money(estimate?.subtotal||0);
- delivery.textContent=fee===null?(district?"Unavailable":"Select district"):money(fee);
- total.textContent=estimate?money(estimate.total):"—";
- if(hint)hint.textContent=fee===null?(district?"Delivery pricing is unavailable for this district right now. Please contact support.":"Select your district to view the delivery charge."):"Delivery to "+district+": "+money(fee);
+ const requestNumber=++quoteRequestNumber,form=document.getElementById("codForm"),district=form?.elements.district?.value||"",couponCode=form?.elements.couponCode?.value?.trim()||"",phone=form?.elements.phone?.value?.trim()||"";
+ count.textContent=String(cart.reduce((sum,item)=>sum+(Number(item.qty)||0),0));
+ subtotal.textContent="—";delivery.textContent=district?"Verifying…":"Select district";total.textContent="—";
+ if(discount)discount.textContent="—";if(discountRow)discountRow.hidden=true;
+ if(!district){if(hint)hint.textContent="Select your district to request a live server-verified estimate.";return;}
+ if(!cart.length||cart.some(item=>!Number.isSafeInteger(item.productId)||item.productId<1)){if(hint)hint.textContent="A live quote requires products from the connected catalogue.";return;}
+ if(hint)hint.textContent="Verifying live product prices, stock, delivery and eligible discounts…";
+ try{
+  const response=await fetch("/api/checkout/quote",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},cache:"no-store",body:JSON.stringify({district,phone,couponCode,items:cart.map(item=>({productId:item.productId,quantity:item.qty}))})});
+  const result=await response.json().catch(()=>({error:"Unexpected server response."}));
+  if(requestNumber!==quoteRequestNumber)return;
+  if(!response.ok)throw new Error(result.error||"A live checkout quote is unavailable.");
+  const q=result.quote;
+  count.textContent=String(q.itemCount);subtotal.textContent=money(q.subtotal);delivery.textContent=money(q.deliveryFee);total.textContent=money(q.total);
+  if(discountRow){discountRow.hidden=!(q.discount>0);if(discount)discount.textContent="−"+money(q.discount);}
+  if(hint)hint.textContent=q.note||("Server-verified estimate for "+q.district+".");
+ }catch(error){
+  if(requestNumber!==quoteRequestNumber)return;
+  if(hint)hint.textContent=error.message;
+  subtotal.textContent="—";delivery.textContent="Unavailable";total.textContent="—";
+ }
 }
 async function loadDeliveryFeeHint(){
- const select=document.getElementById("deliveryDistrict");if(!select)return;
- select.addEventListener("change",renderCheckoutSummary);
- try{
-  const response=await fetch("/api/delivery-settings",{cache:"no-store"});if(!response.ok)throw new Error("Delivery pricing unavailable");
-  const data=await response.json();deliveryZones=Object.fromEntries((data.zones||[]).filter(z=>["dhaka","chattogram","rest"].includes(z.zone)&&Number.isSafeInteger(Number(z.fee_bdt))&&Number(z.fee_bdt)>=0).map(z=>[z.zone,z]));
-  renderCheckoutSummary();
- }catch(error){deliveryZones={};renderCheckoutSummary();}
+ const form=document.getElementById("codForm");if(!form)return;
+ form.elements.district.addEventListener("change",renderCheckoutSummary);
+ let couponRefreshTimer=null;
+ form.elements.couponCode.addEventListener("input",()=>{clearTimeout(couponRefreshTimer);couponRefreshTimer=setTimeout(renderCheckoutSummary,400);});
+ form.elements.couponCode.addEventListener("change",renderCheckoutSummary);
+ form.elements.phone.addEventListener("change",renderCheckoutSummary);
+ form.elements.phone.addEventListener("blur",renderCheckoutSummary);
+ renderCheckoutSummary();
 }
 
 loadStorePromotions();

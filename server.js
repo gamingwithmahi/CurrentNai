@@ -6,6 +6,7 @@ const express = require("express");
 const helmet = require("helmet");
 const { rateLimit } = require("express-rate-limit");
 const { Pool } = require("pg");
+const { normalizeQuoteItems, calculateCouponDiscount, calculateBundleDiscount, calculateQuoteTotals } = require("./lib/checkout-quote");
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -85,6 +86,13 @@ const orderLimiter = rateLimit({
   standardHeaders: "draft-8",
   legacyHeaders: false,
   message: { error: "Order attempts temporarily limited. Please try again later." }
+});
+const quoteLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Checkout quote limit reached. Please wait before refreshing the estimate." }
 });
 
 app.get("/customer-auth-config.js",(req,res)=>{
@@ -831,6 +839,96 @@ function deliveryZoneForDistrict(value) {
   if (district === "Chattogram") return "chattogram";
   return "rest";
 }
+
+app.post("/api/checkout/quote", quoteLimiter, async (req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (!pool) return res.status(503).json({ error: "Live checkout pricing is unavailable until the product database is connected." });
+  if (!isAllowedBrowserOrigin(req) || req.get("sec-fetch-site") === "cross-site") {
+    return res.status(403).json({ error: "Request origin could not be verified." });
+  }
+  const body = req.body || {};
+  const district = normalizeBangladeshDistrict(body.district);
+  const deliveryZone = deliveryZoneForDistrict(district);
+  const couponCode = safeText(body.couponCode, 32).toUpperCase();
+  const phoneProvided = safeText(body.phone, 32).length > 0;
+  const phone = phoneProvided ? normalizeBdPhone(body.phone) : null;
+  const normalized = normalizeQuoteItems(body.items);
+  if (!district || normalized.error || (phoneProvided && !phone)) {
+    return res.status(400).json({ error: normalized.error || (!district ? "Choose a valid Bangladesh district." : "Enter a valid Bangladesh mobile number.") });
+  }
+  try {
+    const quantities = normalized.quantities;
+    const ids = [...quantities.keys()];
+    const productResult = await pool.query(
+      "SELECT id,sku,name,price_bdt,stock_quantity FROM products WHERE id=ANY($1::bigint[]) AND is_published=TRUE AND is_active=TRUE",
+      [ids]
+    );
+    if (productResult.rowCount !== ids.length) return res.status(409).json({ error: "A cart product is unavailable. Refresh your cart and try again." });
+    const byId = new Map(productResult.rows.map(product => [Number(product.id), product]));
+    let subtotal = 0;
+    const lineItems = [];
+    for (const [productId, quantity] of quantities) {
+      const product = byId.get(productId);
+      if (Number(product.stock_quantity) < quantity) return res.status(409).json({ error: "Requested quantity is not currently in stock." });
+      const unitPrice = Number(product.price_bdt), lineTotal = unitPrice * quantity;
+      if (!Number.isSafeInteger(unitPrice) || unitPrice < 0 || !Number.isSafeInteger(lineTotal)) return res.status(400).json({ error: "A product price is invalid." });
+      subtotal += lineTotal;
+      lineItems.push({ productId, sku: product.sku, name: product.name, quantity, unitPrice, lineTotal, availableStock: Number(product.stock_quantity) });
+    }
+    if (!Number.isSafeInteger(subtotal) || subtotal < 1) return res.status(400).json({ error: "Cart subtotal is invalid." });
+    const deliveryResult = await pool.query(
+      "SELECT fee_bdt FROM delivery_settings WHERE zone=$1 AND is_active=TRUE",
+      [deliveryZone]
+    );
+    if (!deliveryResult.rowCount) return res.status(503).json({ error: "Delivery pricing is not configured for this district yet." });
+    const deliveryFee = Number(deliveryResult.rows[0].fee_bdt);
+    if (!Number.isSafeInteger(deliveryFee) || deliveryFee < 0) return res.status(503).json({ error: "Delivery pricing is temporarily invalid." });
+    let coupon = null, couponDiscount = 0;
+    if (couponCode) {
+      const couponResult = await pool.query("SELECT * FROM coupons WHERE code=$1 AND is_active=TRUE", [couponCode]);
+      if (!couponResult.rowCount) return res.status(400).json({ error: "This coupon is invalid or inactive." });
+      coupon = couponResult.rows[0];
+      const now = Date.now();
+      if ((coupon.starts_at && new Date(coupon.starts_at).getTime() > now) ||
+          (coupon.ends_at && new Date(coupon.ends_at).getTime() < now) ||
+          (coupon.max_uses !== null && Number(coupon.uses_count) >= Number(coupon.max_uses)) ||
+          subtotal < Number(coupon.min_order_bdt)) {
+        return res.status(409).json({ error: "This coupon is expired, fully used or the minimum order is not met." });
+      }
+      if (phone) {
+        const uses = await pool.query(
+          "SELECT COUNT(*)::int AS count FROM coupon_redemptions WHERE coupon_id=$1 AND customer_phone=$2",
+          [coupon.id, phone]
+        );
+        if (Number(uses.rows[0].count) >= Number(coupon.max_uses_per_customer)) {
+          return res.status(409).json({ error: "This coupon has already reached its per-customer limit." });
+        }
+      }
+      couponDiscount = calculateCouponDiscount(subtotal, coupon);
+      if (couponDiscount < 1) return res.status(400).json({ error: "This coupon does not apply to the current cart." });
+    }
+    const bundleResult = await pool.query(
+      "SELECT b.discount_bdt,COALESCE(json_agg(json_build_object('product_id',bi.product_id,'quantity',bi.quantity)),'[]'::json) AS items FROM product_bundles b JOIN product_bundle_items bi ON bi.bundle_id=b.id WHERE b.is_published=TRUE GROUP BY b.id"
+    );
+    const bundles = bundleResult.rows.map(bundle => ({
+      discount_bdt: Number(bundle.discount_bdt),
+      items: Array.isArray(bundle.items) ? bundle.items : JSON.parse(bundle.items)
+    }));
+    const bundleDiscount = calculateBundleDiscount(quantities, bundles);
+    const totals = calculateQuoteTotals(subtotal, deliveryFee, couponDiscount, bundleDiscount);
+    if (!totals) return res.status(400).json({ error: "Order estimate is outside the supported range." });
+    return res.json({
+      quote: {
+        district, deliveryZone, itemCount: lineItems.reduce((sum, item) => sum + item.quantity, 0),
+        items: lineItems, ...totals, couponCode: coupon ? coupon.code : null,
+        couponCustomerLimitChecked: !coupon || Boolean(phone),
+        note: coupon && !phone ? "Enter your mobile number to verify the coupon's per-customer limit." : "Final price and stock are checked again when the order is submitted."
+      }
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
 
 app.get("/api/delivery-settings", async (req,res,next) => {
   if (!pool) return res.status(503).json({error:"Delivery settings are not connected yet."});
