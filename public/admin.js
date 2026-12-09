@@ -2,6 +2,7 @@
 const $ = (id) => document.getElementById(id);
 let adminKey = "";
 let productCache = [];
+let ordersCache = [];
 function esc(value){return String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 async function api(path,options={}) {
   const response=await fetch(path,{...options,credentials:"same-origin",headers:{"Content-Type":"application/json",...(adminKey?{"X-Admin-Key":adminKey}:{}),...(options.headers||{})},cache:"no-store"});
@@ -18,15 +19,28 @@ function orderCard(o){
  const items=Array.isArray(o.items)?o.items:[];
  return '<article class="order-card"><div class="order-top"><div><h3>'+esc(o.order_number)+'</h3><div class="order-meta">'+new Date(o.created_at).toLocaleString()+' · '+esc(o.payment_method).toUpperCase()+' · '+esc(o.payment_status)+'</div></div><span class="status-pill">'+esc(o.status.replaceAll("_"," ").toUpperCase())+'</span></div><div class="order-customer"><b>'+esc(o.customer_name)+'</b> · '+esc(o.phone)+'<br>'+esc(o.delivery_address)+' · '+esc(o.district)+'</div><div class="order-items">'+items.map(i=>esc(i.product_name)+' × '+esc(i.quantity)+' — ৳ '+Number(i.unit_price_bdt).toLocaleString("en-BD")).join("<br>")+'</div><div class="order-top"><div class="order-meta">Subtotal ৳ '+Number(o.subtotal_bdt).toLocaleString("en-BD")+' · Savings ৳ '+Number(o.discount_bdt||0).toLocaleString("en-BD")+' · Delivery ৳ '+Number(o.delivery_fee_bdt).toLocaleString("en-BD")+'</div><b>৳ '+Number(o.total_bdt).toLocaleString("en-BD")+'</b></div><div class="order-meta">Courier: '+esc(o.courier_name||"Not assigned")+' · Gift wrap: '+(o.gift_wrap_requested?"Requested · "+esc(o.gift_wrap_style||"No style preference")+" · fee ৳ "+Number(o.gift_wrap_fee_bdt||0).toLocaleString("en-BD"):"No")+(o.gift_message?' · Message: '+esc(o.gift_message):"")+' · Tracking: '+esc(o.courier_tracking_code||"—")+' '+(o.courier_tracking_url?'<a href="'+esc(o.courier_tracking_url)+'" target="_blank" rel="noopener">Open tracking ↗</a>':"")+'</div><div class="order-actions">'+statusButtons(o)+'<button data-courier-order="'+esc(o.order_number)+'">Set courier tracking</button></div></article>';
 }
+function renderOrders(){
+ const query=$("orderSearch").value.trim().toLowerCase();
+ const status=$("statusFilter").value;
+ const filtered=ordersCache.filter(o=>{
+  if(status&&o.status!==status)return false;
+  if(!query)return true;
+  return [o.order_number,o.customer_name,o.phone,o.district,o.delivery_address,o.courier_name,o.courier_tracking_code]
+   .some(value=>String(value||"").toLowerCase().includes(query));
+ });
+ $("orderCount").textContent="Showing "+filtered.length+" of "+ordersCache.length+" recent orders";
+ const count=(value)=>ordersCache.filter(o=>o.status===value).length;
+ $("orderSummary").innerHTML='<span><b>'+ordersCache.length+'</b> Loaded</span><span><b>'+count("pending_review")+'</b> Awaiting review</span><span><b>'+count("processing")+'</b> Processing</span><span><b>'+count("shipped")+'</b> Shipped</span><span><b>'+count("delivered")+'</b> Delivered</span>';
+ $("orderList").innerHTML=filtered.length?filtered.map(orderCard).join(""):'<div class="empty">No matching orders. Try another search or status.</div>';
+}
 async function loadOrders(){
  $("orderList").innerHTML='<div class="empty">Loading orders…</div>';
  try{
-  const status=$("statusFilter").value;
-  const data=await api("/api/admin/orders?limit=100"+(status?"&status="+encodeURIComponent(status):""));
-  $("orderCount").textContent=data.orders.length+" order(s)";
-  $("orderList").innerHTML=data.orders.length?data.orders.map(orderCard).join(""):'<div class="empty">No orders found.</div>';
+  const data=await api("/api/admin/orders?limit=100");
+  ordersCache=Array.isArray(data.orders)?data.orders:[];
+  renderOrders();
   setMessage("ordersMessage","");
- }catch(e){setMessage("ordersMessage",e.message);$("orderList").innerHTML='<div class="empty">Unable to load orders.</div>';}
+ }catch(e){ordersCache=[];$("orderSummary").textContent="";setMessage("ordersMessage",e.message);$("orderList").innerHTML='<div class="empty">Unable to load orders.</div>';}
 }
 $("loginForm").addEventListener("submit",async e=>{
  e.preventDefault();
@@ -36,7 +50,8 @@ $("loginForm").addEventListener("submit",async e=>{
  }catch(err){$("adminPassword").value="";setMessage("loginMessage",err.message);}
 });
 $("refreshOrders").addEventListener("click",loadOrders);
-$("statusFilter").addEventListener("change",loadOrders);
+$("statusFilter").addEventListener("change",renderOrders);
+$("orderSearch").addEventListener("input",renderOrders);
 $("logoutAdmin").addEventListener("click",async()=>{try{await api("/api/admin/logout",{method:"POST",body:"{}"});}catch{}adminKey="";sessionStorage.removeItem("cn-admin-key");$("ordersPanel").hidden=true;$("loginPanel").hidden=false;$("adminPassword").value="";});
 $("orderList").addEventListener("click",async e=>{
  const courier=e.target.closest("button[data-courier-order]");
