@@ -371,3 +371,56 @@ document.getElementById("faqSearch")?.addEventListener("input",event=>{
  document.getElementById("privacySave").addEventListener("click",()=>apply({analytics:analytics.checked,marketing:marketing.checked}));
  if(!valid)open();
 })();
+
+
+/* Accessible product detail controls: selectable options and stock-bounded quantity. */
+const currentNaiLegacyAddCart = addCart;
+addCart = function(card, quantity = 1, variantLabel = "") {
+  const before = cart.length;
+  const wanted = Math.max(1, Math.min(99, Number(quantity) || 1));
+  for (let i = 0; i < wanted; i++) currentNaiLegacyAddCart(card);
+  const productId = Number(card.dataset.productId) || null;
+  const item = [...cart].reverse().find(p => productId ? Number(p.productId) === productId : !p.productId && p.name === card.dataset.name);
+  if (item && variantLabel) { item.variantLabel = variantLabel; updateCart(); }
+};
+const currentNaiLegacyShowProduct = showProduct;
+showProduct = function(card) {
+  currentNaiLegacyShowProduct(card);
+  const content = document.getElementById("productModalContent");
+  if (!content || !document.getElementById("modalAddCart")) return;
+  const stock = Math.max(0, Number(card.dataset.stock) || 0);
+  const optionGroups = [...content.querySelectorAll(".variant-row")];
+  optionGroups.forEach(group => {
+    group.querySelectorAll("button").forEach((button, index) => {
+      button.type = "button";
+      button.classList.toggle("selected", index === 0);
+      button.setAttribute("aria-pressed", String(index === 0));
+      button.addEventListener("click", () => {
+        group.querySelectorAll("button").forEach(option => {
+          const active = option === button;
+          option.classList.toggle("selected", active);
+          option.setAttribute("aria-pressed", String(active));
+        });
+      });
+    });
+  });
+  const purchase = document.createElement("div");
+  purchase.className = "product-purchase-row";
+  purchase.innerHTML = '<label for="modalQuantity">Quantity</label><div class="quantity-control"><button type="button" id="modalQtyDown" aria-label="Decrease quantity">−</button><input id="modalQuantity" type="number" min="1" max="' + Math.max(1, stock) + '" value="1" inputmode="numeric"><button type="button" id="modalQtyUp" aria-label="Increase quantity">+</button></div><span class="product-stock-note">' + (stock ? stock + ' in stock' : 'Currently unavailable') + '</span>';
+  const addButton = content.querySelector("#modalAddCart");
+  addButton.parentNode.insertBefore(purchase, addButton);
+  const qty = purchase.querySelector("#modalQuantity");
+  const clamp = () => { qty.value = String(Math.max(1, Math.min(Math.max(1, stock), Number(qty.value) || 1))); };
+  qty.addEventListener("change", clamp);
+  purchase.querySelector("#modalQtyDown").addEventListener("click", () => { qty.value = String(Math.max(1, Number(qty.value) - 1)); });
+  purchase.querySelector("#modalQtyUp").addEventListener("click", () => { qty.value = String(Math.min(Math.max(1, stock), Number(qty.value) + 1)); });
+  addButton.addEventListener("click", event => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!stock) return;
+    clamp();
+    const selected = [...content.querySelectorAll(".variant-row")].map(group => group.querySelector("button.selected")?.textContent.trim()).filter(Boolean);
+    addCart(card, Number(qty.value), selected.join(" / "));
+    closeModal("productModal");
+  }, true);
+};
