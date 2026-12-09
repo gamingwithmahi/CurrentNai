@@ -476,6 +476,7 @@ app.post("/api/admin/logout", (req, res) => {
   return res.json({ ok: true });
 });
 app.post("/api/orders/track", orderLimiter, async (req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
   if (!pool) return res.status(503).json({ error: "Tracking is temporarily unavailable." });
   const orderNumber = safeText(req.body && req.body.orderNumber, 40).toUpperCase();
   const phone = normalizeBdPhone(req.body && req.body.phone);
