@@ -1216,7 +1216,12 @@ app.post("/api/admin/uploads/image",adminLimiter,requireAdmin,express.raw({type:
     return res.status(201).json({publicUrl:endpoint.toString(),key});
   }catch(error){console.error(JSON.stringify({event:"image_upload_failed",code:error.code||"unknown"}));return res.status(503).json({error:"Could not store the product image."});}
 });
-app.get("/admin", (req, res) => res.sendFile(path.join(ROOT, "admin.html")));
+app.get("/admin", (req, res) => {
+  // Admin HTML contains privileged interface structure; always revalidate it.
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Pragma", "no-cache");
+  return res.sendFile(path.join(ROOT, "admin.html"));
+});
 
 app.use(express.static(ROOT, {
   index: "index.html",
