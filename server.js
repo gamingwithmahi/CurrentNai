@@ -87,6 +87,13 @@ const orderLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "Order attempts temporarily limited. Please try again later." }
 });
+const quoteLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Checkout quote limit reached. Please wait before refreshing the estimate." }
+});
 
 app.get("/customer-auth-config.js",(req,res)=>{
   res.type("application/javascript");
@@ -833,7 +840,7 @@ function deliveryZoneForDistrict(value) {
   return "rest";
 }
 
-app.post("/api/checkout/quote", async (req, res, next) => {
+app.post("/api/checkout/quote", quoteLimiter, async (req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   if (!pool) return res.status(503).json({ error: "Live checkout pricing is unavailable until the product database is connected." });
   if (!isAllowedBrowserOrigin(req) || req.get("sec-fetch-site") === "cross-site") {
